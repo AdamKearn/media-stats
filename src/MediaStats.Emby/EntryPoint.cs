@@ -53,7 +53,7 @@ namespace MediaStats.Emby
                     plugin.Configuration.Settings = s;
                     plugin.SaveConfiguration();
                 },
-                Path.Combine(plugin.DataFolderPath, "data"),
+                plugin.DataDirectory,
                 log);
             Engine.Start();
 

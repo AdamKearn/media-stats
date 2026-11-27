@@ -21,7 +21,12 @@ namespace MediaStats.Emby
             : base(applicationPaths, xmlSerializer)
         {
             Instance = this;
+            // Stable across plugin upgrades (versioned plugin folders are replaced on update).
+            DataDirectory = System.IO.Path.Combine(applicationPaths.PluginConfigurationsPath, "MediaStats", "data");
         }
+
+        /// <summary>Default directory for the MediaStats database.</summary>
+        public string DataDirectory { get; }
 
         public static Plugin Instance { get; private set; }
 

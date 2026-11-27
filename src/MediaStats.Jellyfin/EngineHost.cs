@@ -47,7 +47,7 @@ namespace MediaStats.Jellyfin
                     plugin.Configuration.Settings = s;
                     plugin.SaveConfiguration();
                 },
-                Path.Combine(plugin.DataFolderPath, "data"),
+                plugin.DataDirectory,
                 log);
             _engine.Start();
 
