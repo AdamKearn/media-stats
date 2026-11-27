@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Pages\*" />
+    <!-- Plugin pages are resolved from the plugin assembly, so the dashboard is embedded here. -->
+    <EmbeddedResource Include="..\MediaStats.Core\Web\*" LogicalName="MediaStats.Web/%(Filename)%(Extension)" Link="Web\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

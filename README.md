@@ -4,6 +4,8 @@ Analytics and statistics for **Jellyfin** and **Emby** media servers: a dashboar
 
 MediaStats records every playback session itself (it does not rely on the server's own history), indexes your library, takes daily library snapshots, and presents the results in an administrator-only dashboard inside the server's web UI.
 
+It is a single, self-contained plugin. There is no separate website, service or port: the dashboard is rendered directly inside the Emby/Jellyfin dashboard page, follows the server's light/dark theme and uses your existing administrator session.
+
 ---
 
 ## Contents
@@ -107,7 +109,9 @@ Replace the plugin files with the new version and restart. The database and sett
 
 ## Using the dashboard
 
-Open **MediaStats** from the server dashboard. It loads inside the server UI and uses your existing administrator session. The arrow button in the top-right opens it full-screen in a new tab.
+Open **MediaStats** from the server dashboard menu. The dashboard renders directly in that page (no iframe or pop-out), uses your existing administrator session, and matches the server's light or dark theme. Sections are tabs across the top: Overview, Users, Library, Playback, Popularity, Activity, Export and Settings.
+
+On a brand-new server the overview says MediaStats is waiting for the first playback; statistics appear within a minute of something being played.
 
 Non-administrators cannot load any data: every data endpoint requires an administrator on both platforms.
 
@@ -173,7 +177,8 @@ Project layout:
 
 ```
 src/MediaStats.Core       shared engine (netstandard2.0): models, SQLite storage and migrations,
-                          playback tracker, library collector, analytics, exports, API router, Web/ UI
+                          playback tracker, library collector, analytics, exports, API router;
+                          Web/ holds the dashboard component (embedded into each plugin as plugin pages)
 src/MediaStats.Jellyfin   Jellyfin host (net10.0): plugin, hosted service, controller, tasks, adapter
 src/MediaStats.Emby       Emby host (netstandard2.0): plugin, entry point, service, tasks, adapter;
                           compiles the core sources in so Emby gets a single DLL
@@ -182,7 +187,7 @@ tools/MediaStats.DevServer  development-only server with simulated data (not shi
 build/package.sh          release packaging
 ```
 
-**UI development:** `dotnet run --project tools/MediaStats.DevServer -- --web src/MediaStats.Core/Web` simulates 90 days of playback through the real engine and serves the dashboard at `http://localhost:8099/MediaStats/Ui/index.html`, reading UI files from disk so edits only need a browser refresh.
+**UI development:** `dotnet run --project tools/MediaStats.DevServer` simulates 90 days of playback through the real engine and emulates the server web client (a host page with a stub `ApiClient`, the real Jellyfin plugin page and the `configurationpage` endpoint) at `http://localhost:8099/web/index.html` (`?theme=light` for a light server theme, `-- --days 0` for an empty server). UI files are read from disk, so edits only need a refresh.
 
 **Other Jellyfin versions:** change `JellyfinVersion`, `JellyfinTargetAbi` and (for 10.11) `TargetFramework` to `net9.0` in `src/MediaStats.Jellyfin/MediaStats.Jellyfin.csproj`, then rebuild. API differences between Jellyfin versions may need small code changes.
 
@@ -190,7 +195,7 @@ build/package.sh          release packaging
 
 **Verified:**
 - Both plugins compile against the official SDK packages listed above.
-- 84 automated tests pass (`dotnet test`), covering:
+- 85 automated tests pass (`dotnet test`), covering:
   - playback session creation, progress persistence and completion;
   - pause and seek handling, duplicate-event suppression, timeouts, crash recovery and graceful shutdown;
   - user statistics, leaderboards, date-range filtering, previous periods and time-zone bucketing;
@@ -204,7 +209,7 @@ build/package.sh          release packaging
 
 **Not yet verified on a live server.** No Jellyfin or Emby instance was available during development, so the following have not been tested end to end:
 - plugin loading and discovery on the server;
-- the dashboard page inside each server's web UI (iframe embedding and token hand-off);
+- the dashboard rendering inside each server's web UI (plugin page controller, `configurationpage` loading, theme detection);
 - authentication and administrator enforcement in the hosts (`RequiresElevation` on Jellyfin, `[Authenticated(Roles = "Admin")]` plus an explicit check on Emby);
 - the mapping of real server events and metadata (media streams, people, transcode info);
 - scheduled task registration;
@@ -216,7 +221,7 @@ Please report results from real servers. These items are the first to check if s
 
 - **MediaStats is not in the menu.** Check the server log for `MediaStats`. On Jellyfin, check that `meta.json` is in the plugin folder and that `targetAbi` matches your server version.
 - **"Administrator access required".** Sign in to the server as an administrator and open MediaStats from the dashboard.
-- **"Sign-in required" when opened in a new tab.** Open it from the server dashboard first; the new tab inherits the session from the window that opened it.
+- **"MediaStats failed to load".** The plugin page could not fetch its script files through the server's `configurationpage` endpoint. Check the server log, and make sure the plugin DLL is the same version on disk as the one the server loaded (restart after updating).
 - **Emby: "No usable native SQLite library found".** MediaStats looks for `e_sqlite3` / `sqlite3` next to the Emby server binaries, in `../lib`, and on the OS library path (`libsqlite3.so.0` on Linux, `winsqlite3.dll` on Windows). On minimal Linux images, install the system SQLite package (for example `apt install libsqlite3-0`).
 - **Library pages are empty.** Run *Scan library now* in Settings, or the *MediaStats: library snapshot* scheduled task.
 - **No playback appears.** Check that collection is enabled and that the user/library is not excluded. Sessions shorter than the minimum play time are discarded.
@@ -242,12 +247,14 @@ Server events ──► Host adapter ──► WorkQueue (single background thre
 Library events ──► LibraryCollector ─────────────────────►   │
 Scheduled tasks ─► full scan / snapshot / maintenance ────►   │
                                                               ▼
-Dashboard (iframe in server UI) ──► host HTTP route ──► ApiRouter ──► StatsService (cached SQL)
+Server plugin page ──► loads dashboard JS/CSS via the server's configurationpage endpoint
+  └─ MediaStatsApp.mount() ──► ApiClient ──► /MediaStats/Api (admin) ──► ApiRouter ──► StatsService (cached SQL)
 ```
 
 - **Shared core** (netstandard2.0) has no third-party dependencies, including JSON, to avoid version conflicts with assemblies the servers already load.
 - **SQLite access** sits behind a small interface. Jellyfin uses the server's own `Microsoft.Data.Sqlite`. The Emby SDK exposes no SQLite API, so Emby uses a native binding resolved at runtime.
-- **Security:** data endpoints require an administrator in the host and are re-checked in the router. All SQL is parameterised; identifiers that vary (sort keys, group columns) come from fixed whitelists. Query parameters are validated and paginated. CSV output neutralises spreadsheet formulas. The dashboard reads the access token from the same-origin server page and never puts it in a URL.
+- **Native UI:** the dashboard is a dependency-free component embedded in the plugin assembly as standard plugin pages and mounted into the server's own page. All styles are scoped under `.ms-root` (enforced by a test) so nothing leaks into the server UI, and navigation is internal so the server's URL routing is untouched.
+- **Security:** data endpoints require an administrator in the host and are re-checked in the router. All SQL is parameterised; identifiers that vary (sort keys, group columns) come from fixed whitelists. Query parameters are validated and paginated. CSV output neutralises spreadsheet formulas. The dashboard uses the server web client's own `ApiClient` session and never puts the token in a URL.
 
 ## License
 

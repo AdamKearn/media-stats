@@ -22,7 +22,7 @@
   }
 
   function tooltipEl() {
-    if (!tip) tip = document.getElementById('tooltip');
+    if (!tip || !tip.isConnected) tip = document.getElementById('ms-tooltip');
     return tip;
   }
 

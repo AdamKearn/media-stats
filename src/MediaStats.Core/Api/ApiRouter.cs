@@ -35,9 +35,8 @@ namespace MediaStats.Core.Api
     }
 
     /// <summary>
-    /// Platform-neutral request router. Hosts expose two routes:
-    ///   GET/POST {base}/MediaStats/Api/{endpoint}   – administrator-only (enforced by the host AND re-checked here)
-    ///   GET      {base}/MediaStats/Ui/{file}         – static dashboard assets (no data)
+    /// Platform-neutral request router behind each host's administrator-only route
+    /// GET/POST {base}/MediaStats/Api?endpoint=... (enforced by the host AND re-checked here).
     /// </summary>
     public sealed class ApiRouter
     {
@@ -253,35 +252,6 @@ namespace MediaStats.Core.Api
             }
 
             return s.Normalised();
-        }
-
-        // ------------------------------------------------------------------ static UI assets
-
-        private static readonly Assembly Asm = typeof(ApiRouter).Assembly;
-
-        private static readonly Dictionary<string, string> Mime = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            [".html"] = "text/html; charset=utf-8", [".js"] = "text/javascript; charset=utf-8", [".css"] = "text/css; charset=utf-8",
-            [".svg"] = "image/svg+xml", [".png"] = "image/png", [".json"] = "application/json; charset=utf-8", [".woff2"] = "font/woff2",
-        };
-
-        /// <summary>Serves an embedded dashboard asset. Contains no statistics, so hosts may serve it without authentication.</summary>
-        public static ApiResponse Asset(string path)
-        {
-            path = (path ?? string.Empty).Trim('/');
-            if (path.Length == 0) path = "index.html";
-            if (path.Contains("..") || path.IndexOfAny(new[] { '\\', ':' }) >= 0) return ApiResponse.Error(400, "Invalid path.");
-            var ext = Path.GetExtension(path);
-            if (!Mime.TryGetValue(ext, out var type)) return ApiResponse.Error(404, "Not found.");
-            using (var s = Asm.GetManifestResourceStream("MediaStats.Web/" + path))
-            {
-                if (s == null) return ApiResponse.Error(404, "Not found.");
-                using (var ms = new MemoryStream())
-                {
-                    s.CopyTo(ms);
-                    return new ApiResponse { Bytes = ms.ToArray(), ContentType = type, Cacheable = true };
-                }
-            }
         }
     }
 }

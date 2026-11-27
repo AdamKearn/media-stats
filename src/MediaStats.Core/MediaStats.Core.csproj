@@ -14,7 +14,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Web\**\*" LogicalName="MediaStats.Web/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Dashboard sources; embedded into each plugin assembly and served as standard plugin pages. -->
+    <None Include="Web\**\*" />
   </ItemGroup>
 
   <ItemGroup>

@@ -24,13 +24,6 @@ namespace MediaStats.Emby
         public Stream RequestStream { get; set; }
     }
 
-    /// <summary>Static dashboard assets. They contain no statistics; every data call is authenticated.</summary>
-    [Route("/MediaStats/Ui/{File}", "GET", IsHidden = true)]
-    public sealed class UiRequest
-    {
-        public string File { get; set; }
-    }
-
     public sealed class MediaStatsService : IService, IRequiresRequest
     {
         private const int MaxBodyBytes = 256 * 1024;
@@ -63,8 +56,6 @@ namespace MediaStats.Emby
 
             return Respond(Handle("POST", request.Endpoint, body));
         }
-
-        public object Get(UiRequest request) => Respond(ApiRouter.Asset(request.File));
 
         private ApiResponse Handle(string method, string endpoint, string body)
         {

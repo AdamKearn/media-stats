@@ -71,15 +71,26 @@ public class ApiAndExportTests
     }
 
     [Fact]
-    public void Unknown_endpoint_is_404_and_assets_reject_traversal()
+    public void Unknown_endpoint_is_404()
     {
         using var env = Seeded();
         Assert.Equal(404, env.Engine.Api.Handle("GET", "nope", null, null, true).Status);
-        Assert.Equal(400, ApiRouter.Asset("../MediaStats.Core.dll").Status);
-        Assert.Equal(404, ApiRouter.Asset("missing.js").Status);
-        var index = ApiRouter.Asset("index.html");
-        Assert.Equal(200, index.Status);
-        Assert.StartsWith("text/html", index.ContentType);
+    }
+
+    [Fact]
+    public void Dashboard_is_a_mountable_component_without_standalone_routes()
+    {
+        var web = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "MediaStats.Core", "Web");
+        var app = File.ReadAllText(Path.Combine(web, "app.js"));
+        Assert.Contains("window.MediaStatsApp = { mount: mount", app);
+        Assert.DoesNotContain("MediaStats/Ui", app);
+        Assert.DoesNotContain("location.hash", app); // the server owns URL routing
+        Assert.False(File.Exists(Path.Combine(web, "index.html")));
+        var css = File.ReadAllText(Path.Combine(web, "app.css"));
+        foreach (var line in css.Split('\n').Select(l => l.Trim()).Where(l => l.EndsWith("{") && !l.StartsWith("@") && !l.StartsWith("/*")))
+        {
+            Assert.True(line.StartsWith(".ms-root"), "Unscoped CSS rule would leak into the server UI: " + line);
+        }
     }
 
     [Fact]

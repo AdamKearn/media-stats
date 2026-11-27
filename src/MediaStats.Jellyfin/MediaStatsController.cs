@@ -14,9 +14,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace MediaStats.Jellyfin
 {
     /// <summary>
-    /// HTTP surface. Data endpoints require an administrator (Jellyfin's RequiresElevation policy);
-    /// the static dashboard assets contain no data and are served anonymously so the page can load
-    /// before it authenticates its API calls.
+    /// Data API for the dashboard. Every endpoint requires an administrator (RequiresElevation).
+    /// The dashboard itself is delivered through the server's standard plugin pages.
     /// </summary>
     [ApiController]
     [Route("MediaStats")]
@@ -54,10 +53,6 @@ namespace MediaStats.Jellyfin
 
             return Respond(_host.Engine.Api.Handle("POST", endpoint ?? Request.Query["endpoint"].ToString(), QueryDictionary(), body, callerIsAdministrator: true));
         }
-
-        [HttpGet("Ui/{**path}")]
-        [AllowAnonymous]
-        public IActionResult Ui([FromRoute] string path) => Respond(ApiRouter.Asset(path));
 
         private Dictionary<string, string> QueryDictionary() =>
             Request.Query.ToDictionary(kv => kv.Key, kv => kv.Value.ToString(), StringComparer.OrdinalIgnoreCase);

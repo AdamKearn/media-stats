@@ -1,25 +1,62 @@
-<div id="mediaStatsHostPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button">
-    <style>
-        #mediaStatsHostPage .content-primary { padding: 0 !important; max-width: none !important; }
-        #mediaStatsFrame { display: block; width: 100%; border: 0; height: calc(100vh - 4.5em); background: #0b0d12; }
-    </style>
+<div id="mediaStatsPage" data-role="page" class="page type-interior pluginConfigurationPage mediaStatsPage" data-require="emby-button">
     <div data-role="content">
         <div class="content-primary">
-            <iframe id="mediaStatsFrame" title="MediaStats" referrerpolicy="same-origin"></iframe>
+            <div class="ms-host"></div>
         </div>
     </div>
     <script type="text/javascript">
         (function () {
-            var page = document.querySelector('#mediaStatsHostPage');
-            var frame = page.querySelector('#mediaStatsFrame');
-            function load() {
-                // ApiClient.getUrl honours any configured base URL. The dashboard reads the access
-                // token from this (same-origin) parent window; it is never placed in the URL.
-                var url = window.ApiClient ? ApiClient.getUrl('MediaStats/Ui/index.html') : '../MediaStats/Ui/index.html';
-                if (frame.getAttribute('src') !== url) frame.setAttribute('src', url);
+            'use strict';
+            // Loads the MediaStats dashboard through the server's standard plugin-page endpoint and
+            // renders it directly into this page. No iframe, no separate web routes.
+            var VERSION = '1.0.0';
+            var page = document.querySelector('#mediaStatsPage:not([data-ms-init])') || document.querySelector('#mediaStatsPage');
+            if (!page || page.getAttribute('data-ms-init')) return;
+            page.setAttribute('data-ms-init', '1');
+
+            function fetchText(name) {
+                var token = window.ApiClient && ApiClient.accessToken ? ApiClient.accessToken() : null;
+                var opts = { credentials: 'same-origin', headers: token ? { 'X-Emby-Token': token, 'Authorization': 'MediaBrowser Token="' + token + '"' } : {} };
+                var urls = ['configurationpage?name=' + name + '&v=' + VERSION];
+                if (window.ApiClient && ApiClient.getUrl) urls.push(ApiClient.getUrl('web/ConfigurationPage', { name: name, v: VERSION }));
+                function attempt(i) {
+                    return fetch(urls[i], opts).then(function (r) {
+                        if (r.ok) return r.text();
+                        if (i + 1 < urls.length) return attempt(i + 1);
+                        throw new Error('Could not load ' + name + ' (HTTP ' + r.status + ')');
+                    });
+                }
+                return attempt(0);
             }
-            page.addEventListener('pageshow', load);
-            load();
+
+            function ensureLoaded() {
+                if (window.MediaStatsApp) return Promise.resolve();
+                if (!window.__mediaStatsLoading) {
+                    window.__mediaStatsLoading = Promise.all([fetchText('mediastatscss'), fetchText('mediastatschartsjs'), fetchText('mediastatsjs')]).then(function (t) {
+                        var style = document.createElement('style');
+                        style.id = 'mediastats-style';
+                        style.textContent = t[0];
+                        document.head.appendChild(style);
+                        [t[1], t[2]].forEach(function (code, i) {
+                            var s = document.createElement('script');
+                            s.textContent = code + '\n//# sourceURL=mediastats-' + (i ? 'app' : 'charts') + '.js';
+                            document.head.appendChild(s);
+                        });
+                    }).catch(function (e) { window.__mediaStatsLoading = null; throw e; });
+                }
+                return window.__mediaStatsLoading;
+            }
+
+            function show() {
+                var host = page.querySelector('.ms-host');
+                ensureLoaded().then(function () { window.MediaStatsApp.mount(host, window.ApiClient); })
+                    .catch(function (e) { host.textContent = 'MediaStats failed to load: ' + e.message; });
+            }
+
+            page.addEventListener('viewshow', show);
+            page.addEventListener('pageshow', show);
+            page.addEventListener('viewhide', function () { if (window.MediaStatsApp) window.MediaStatsApp.unmount(); });
+            show();
         })();
     </script>
 </div>

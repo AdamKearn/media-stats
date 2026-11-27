@@ -1,9 +1,12 @@
+#nullable enable
 // MediaStats development server.
 // Runs the real MediaStats engine over a temporary database, simulates ~90 days of playback by
 // feeding synthetic start/progress/stop events through the real PlaybackTracker, then serves the
-// real API router and embedded dashboard over HTTP. For UI development only — never shipped.
+// real API router over HTTP inside an emulation of the Emby/Jellyfin web client: a host page with a
+// stub ApiClient, the real Jellyfin plugin page and the standard configurationpage endpoint, so the
+// dashboard loads exactly as it does inside a server. For UI development only — never shipped.
 //
-//   dotnet run --project tools/MediaStats.DevServer [-- --port 8099 --days 90]
+//   dotnet run --project tools/MediaStats.DevServer [-- --port 8099 --days 90 --theme light]
 using System.Net;
 using System.Text;
 using MediaStats.Core;
@@ -15,9 +18,17 @@ using MediaStats.Jellyfin.Data;
 
 var port = ArgInt("--port", 8099);
 var days = ArgInt("--days", 90);
-var webDirIndex = Array.IndexOf(args, "--web");
-var webDir = webDirIndex >= 0 && webDirIndex + 1 < args.Length ? Path.GetFullPath(args[webDirIndex + 1]) : null; // serve UI from disk for live editing
-var dir = Path.Combine(Path.GetTempPath(), "mediastats-dev", DateTime.UtcNow.ToString("yyyyMMddHHmmss"));
+var repo = FindRepoRoot();
+var webDir = Path.Combine(repo, "src", "MediaStats.Core", "Web"); // read from disk: edits need only a refresh
+var hostPage = Path.Combine(repo, "src", "MediaStats.Jellyfin", "Pages", "host.html");
+var pages = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+{
+    ["MediaStats"] = hostPage,
+    ["mediastatsjs"] = Path.Combine(webDir, "app.js"),
+    ["mediastatschartsjs"] = Path.Combine(webDir, "charts.js"),
+    ["mediastatscss"] = Path.Combine(webDir, "app.css"),
+};
+var dir = Path.Combine(Path.GetTempPath(), "mediastats-dev", DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "-" + port); // one database per instance
 var clock = new SimClock(DateTime.UtcNow.AddDays(-days));
 var adapter = new DemoAdapter(clock);
 var settings = new MediaStatsSettings { ProgressPersistIntervalSeconds = 600 };
@@ -26,7 +37,7 @@ engine.Start();
 
 Console.WriteLine($"Simulating {days} days of playback into {dir} ...");
 var sw = System.Diagnostics.Stopwatch.StartNew();
-new Simulator(engine, adapter, clock, new Random(7)).Run(days);
+if (days > 0) new Simulator(engine, adapter, clock, new Random(7)).Run(days); // --days 0 = brand-new empty server
 clock.Live = true;
 settings.ProgressPersistIntervalSeconds = 60;
 Console.WriteLine($"Simulation finished in {sw.Elapsed.TotalSeconds:0.0}s");
@@ -34,7 +45,7 @@ Console.WriteLine($"Simulation finished in {sw.Elapsed.TotalSeconds:0.0}s");
 var listener = new HttpListener();
 listener.Prefixes.Add($"http://localhost:{port}/");
 listener.Start();
-Console.WriteLine($"Dashboard: http://localhost:{port}/MediaStats/Ui/index.html");
+Console.WriteLine($"Dashboard: http://localhost:{port}/web/index.html (add ?theme=light for a light server theme)");
 while (true)
 {
     var ctx = await listener.GetContextAsync();
@@ -47,7 +58,8 @@ void Serve(HttpListenerContext ctx)
     {
         var path = ctx.Request.Url!.AbsolutePath;
         ApiResponse r;
-        if (path.StartsWith("/MediaStats/Ui/", StringComparison.OrdinalIgnoreCase)) r = webDir != null ? DiskAsset(path.Substring("/MediaStats/Ui/".Length)) : ApiRouter.Asset(path.Substring("/MediaStats/Ui/".Length));
+        if (path.Equals("/web/index.html", StringComparison.OrdinalIgnoreCase) || path == "/") r = Shell(ctx.Request.QueryString["theme"] == "light");
+        else if (path.Equals("/web/configurationpage", StringComparison.OrdinalIgnoreCase)) r = ConfigurationPage(ctx.Request.QueryString["name"]);
         else if (path.Equals("/MediaStats/Api", StringComparison.OrdinalIgnoreCase))
         {
             var q = ctx.Request.QueryString.AllKeys.Where(k => k != null).ToDictionary(k => k!, k => ctx.Request.QueryString[k]!, StringComparer.OrdinalIgnoreCase);
@@ -95,12 +107,33 @@ ApiResponse Poster(string path)
     return new ApiResponse { Bytes = Encoding.UTF8.GetBytes(svg), ContentType = "image/svg+xml", Cacheable = true };
 }
 
-ApiResponse DiskAsset(string file)
+// Emulates a server web client page: themed background, a stub ApiClient and the plugin page markup.
+ApiResponse Shell(bool light)
 {
-    var full = Path.GetFullPath(Path.Combine(webDir!, file));
-    if (!full.StartsWith(webDir!, StringComparison.OrdinalIgnoreCase) || !File.Exists(full)) return ApiResponse.Error(404, "Not found");
-    var type = Path.GetExtension(full) switch { ".css" => "text/css", ".js" => "text/javascript", _ => "text/html" };
-    return new ApiResponse { Bytes = File.ReadAllBytes(full), ContentType = type + "; charset=utf-8" };
+    var bg = light ? "#f2f2f2" : "#181818";
+    var fg = light ? "#202020" : "#e8e8e8";
+    var html = $@"<!doctype html><html><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width, initial-scale=1""><title>Media server (emulated)</title>
+<style>body{{margin:0;background:{bg};color:{fg};font-family:'Segoe UI',Roboto,sans-serif}}.srv-head{{height:56px;display:flex;align-items:center;padding:0 24px;font-size:20px;border-bottom:1px solid rgba(128,128,128,.25)}}.content-primary{{padding:16px 24px}}</style>
+<script>window.ApiClient = {{ accessToken: function () {{ return 'dev-token'; }}, getUrl: function (p, q) {{ var s = Object.keys(q || {{}}).map(function (k) {{ return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }}).join('&'); return '/' + p + (s ? '?' + s : ''); }} }};</script>
+</head><body><div class=""srv-head"">&#8592;&nbsp; Plugins</div>{File.ReadAllText(hostPage)}</body></html>";
+    return new ApiResponse { Body = html, ContentType = "text/html; charset=utf-8" };
+}
+
+ApiResponse ConfigurationPage(string? name)
+{
+    if (name == null || !pages.TryGetValue(name, out var file)) return ApiResponse.Error(404, "Not found");
+    var type = Path.GetExtension(file) switch { ".css" => "text/css", ".js" => "text/javascript", _ => "text/html" };
+    return new ApiResponse { Bytes = File.ReadAllBytes(file), ContentType = type + "; charset=utf-8" };
+}
+
+static string FindRepoRoot()
+{
+    for (var d = new DirectoryInfo(Directory.GetCurrentDirectory()); d != null; d = d.Parent)
+    {
+        if (File.Exists(Path.Combine(d.FullName, "MediaStats.slnx"))) return d.FullName;
+    }
+
+    throw new InvalidOperationException("Run from inside the MediaStats repository.");
 }
 
 int ArgInt(string name, int dflt)

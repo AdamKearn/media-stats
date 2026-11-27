@@ -56,6 +56,11 @@ namespace MediaStats.Emby
                     Name = "mediastatshostjs",
                     EmbeddedResourcePath = ns + ".Pages.host.js",
                 },
+
+                // Dashboard code and styles, loaded by the page above into the server UI.
+                new PluginPageInfo { Name = "mediastatsjs", EmbeddedResourcePath = "MediaStats.Web/app.js" },
+                new PluginPageInfo { Name = "mediastatschartsjs", EmbeddedResourcePath = "MediaStats.Web/charts.js" },
+                new PluginPageInfo { Name = "mediastatscss", EmbeddedResourcePath = "MediaStats.Web/app.css" },
             };
         }
     }

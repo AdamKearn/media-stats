@@ -1,4 +1,4 @@
-/* MediaStats dashboard application. Dependency-free; served from {server}/MediaStats/Ui/. */
+/* MediaStats dashboard. A dependency-free component mounted directly into the Emby/Jellyfin plugin page (see MediaStatsApp.mount). */
 (function () {
   'use strict';
 
@@ -129,41 +129,38 @@
   function humanize(s) { return String(s || '').replace(/([a-z])([A-Z])/g, '$1 $2'); }
 
   // ------------------------------------------------------------------ auth & API
-  var state = { token: null, status: null, range: null, users: null };
+  var state = { host: null, rootEl: null, path: null, status: null, range: null };
 
-  function findToken() {
-    var wins = [];
-    try { if (window.parent && window.parent !== window) wins.push(window.parent); } catch (e) { /* cross-origin */ }
-    try { if (window.opener) wins.push(window.opener); } catch (e) { /* cross-origin */ }
-    for (var i = 0; i < wins.length; i++) {
-      try {
-        var ac = wins[i].ApiClient;
-        var t = ac && (typeof ac.accessToken === 'function' ? ac.accessToken() : ac._serverInfo && ac._serverInfo.AccessToken);
-        if (t) { try { sessionStorage.setItem('mediastats.token', t); } catch (e) { /* ignore */ } return t; }
-      } catch (e) { /* not same-origin */ }
-    }
-    try { var s = sessionStorage.getItem('mediastats.token'); if (s) return s; } catch (e) { /* ignore */ }
-    // Same-origin web client credentials (Jellyfin / Emby).
-    var keys = ['jellyfin_credentials', 'servercredentials3'];
-    for (var k = 0; k < keys.length; k++) {
-      try {
-        var c = JSON.parse(localStorage.getItem(keys[k]) || 'null');
-        var srv = c && (c.Servers || []).filter(function (x) { return x.AccessToken; });
-        if (srv && srv.length) { srv.sort(function (a, b) { return (b.DateLastAccessed || 0) - (a.DateLastAccessed || 0); }); return srv[0].AccessToken; }
-      } catch (e) { /* ignore */ }
-    }
-    return null;
+  // The dashboard runs inside the Emby/Jellyfin web client and uses its ApiClient for the
+  // server address, the signed-in session and URL building. Nothing is served from a separate site.
+  function host() {
+    return state.host || window.ApiClient || null;
+  }
+
+  function token() {
+    var h = host();
+    try { return h && typeof h.accessToken === 'function' ? h.accessToken() : null; } catch (e) { return null; }
+  }
+
+  function serverUrl(path, params) {
+    var clean = {};
+    Object.keys(params || {}).forEach(function (k) { if (params[k] != null && params[k] !== '') clean[k] = params[k]; });
+    var h = host();
+    if (h && typeof h.getUrl === 'function') return h.getUrl(path, clean);
+    var q = Object.keys(clean).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(clean[k]); }).join('&');
+    return '/' + path + (q ? '?' + q : '');
   }
 
   function apiUrl(endpoint, params) {
-    var q = ['endpoint=' + encodeURIComponent(endpoint)];
-    Object.keys(params || {}).forEach(function (k) { if (params[k] != null && params[k] !== '') q.push(encodeURIComponent(k) + '=' + encodeURIComponent(params[k])); });
-    return '../Api?' + q.join('&');
+    var p = { endpoint: endpoint };
+    for (var k in params || {}) p[k] = params[k];
+    return serverUrl('MediaStats/Api', p);
   }
 
   function headers() {
     var h = { Accept: 'application/json' };
-    if (state.token) { h['Authorization'] = 'MediaBrowser Token="' + state.token + '"'; h['X-Emby-Token'] = state.token; }
+    var t = token();
+    if (t) { h['X-Emby-Token'] = t; h['Authorization'] = 'MediaBrowser Token="' + t + '"'; }
     return h;
   }
 
@@ -204,7 +201,7 @@
 
   var toastTimer;
   function toast(msg, err) {
-    var t = document.getElementById('toast');
+    var t = byId('ms-toast');
     t.textContent = msg;
     t.className = 'toast' + (err ? ' err' : '');
     t.hidden = false;
@@ -213,11 +210,11 @@
   }
 
   // ------------------------------------------------------------------ images
-  function imgUrl(id, h) { return '../../Items/' + encodeURIComponent(id) + '/Images/Primary?maxHeight=' + (h || 360) + '&quality=85'; }
+  function imgUrl(id, h) { return serverUrl('Items/' + encodeURIComponent(id) + '/Images/Primary', { maxHeight: h || 360, quality: 85 }); }
   function userImgUrl(u) {
-    var tag = u.imageTag ? '&tag=' + encodeURIComponent(u.imageTag) : '';
-    if (state.status && state.status.platform === 'Jellyfin') return '../../UserImage?userId=' + encodeURIComponent(u.id || u.userId) + '&height=128&quality=90' + tag;
-    return '../../Users/' + encodeURIComponent(u.id || u.userId) + '/Images/Primary?height=128&quality=90' + tag;
+    var id = u.id || u.userId;
+    if (state.status && state.status.platform === 'Jellyfin') return serverUrl('UserImage', { userId: id, height: 128, quality: 90, tag: u.imageTag });
+    return serverUrl('Users/' + encodeURIComponent(id) + '/Images/Primary', { height: 128, quality: 90, tag: u.imageTag });
   }
   /** Poster for a content row: series art for episodes, item art otherwise. */
   function posterFor(r, cls) {
@@ -234,7 +231,7 @@
   }
   document.addEventListener('error', function (e) {
     var t = e.target;
-    if (!t || t.tagName !== 'IMG') return;
+    if (!t || t.tagName !== 'IMG' || !t.closest('.ms-root')) return;
     if (t.dataset.fallback) {
       var d = document.createElement('div');
       d.className = t.className + ' poster-fallback';
@@ -307,7 +304,7 @@
   }
 
   function renderRangeControl() {
-    var host = document.getElementById('rangeControl');
+    var host = byId('rangeControl');
     var r = computeRange(state.range);
     host.innerHTML = '<button class="btn range-btn" id="rangeBtn" aria-haspopup="true" aria-expanded="false">' + icon('calendar', 'sm') + '<span>' + esc(r.label) + '</span>' + icon('chevronDown', 'sm') + '</button>';
     var btn = host.querySelector('#rangeBtn');
@@ -362,14 +359,14 @@
     if (e && (e.status === 401 || e.status === 403)) return empty(e.status === 401 ? 'Sign-in required' : 'Administrator access required', e.status === 401 ? 'Open MediaStats from the server dashboard while signed in as an administrator.' : 'MediaStats analytics are only available to server administrators.', 'alert');
     return '<div class="error-box">' + icon('alert', 'sm') + ' ' + esc((e && e.message) || 'Something went wrong') + '</div>';
   }
-  function fill(id, html) { var n = document.getElementById(id); if (n) n.innerHTML = html; return n; }
+  function fill(id, html) { var n = byId(id); if (n) n.innerHTML = html; return n; }
   function seg(id, options, current) {
     return '<div class="seg" role="group" id="' + id + '">' + options.map(function (o) {
       return '<button type="button" data-v="' + esc(o[0]) + '" aria-pressed="' + (o[0] === current) + '">' + esc(o[1]) + '</button>';
     }).join('') + '</div>';
   }
   function onSeg(id, cb) {
-    var g = document.getElementById(id);
+    var g = byId(id);
     if (!g) return;
     g.addEventListener('click', function (e) {
       var b = e.target.closest('button');
@@ -434,22 +431,33 @@
     return parts.length ? '<div class="notice">' + icon('info', 'sm') + '<div>' + parts.join(' ') + '</div></div>' : '';
   }
 
+  /** Shown until the first playback has been recorded, e.g. on a brand-new server. */
+  function gettingStarted() {
+    var st = state.status;
+    if (!st || (st.counts && st.counts.sessions > 0)) return '';
+    var lib = st.counts && st.counts.libraryItems > 0
+      ? fmtNum(st.counts.libraryItems) + ' library items are indexed.'
+      : 'Your library has not been indexed yet (it is indexed automatically, or use <a href="#" data-go="settings">Settings → Scan library now</a>).';
+    return '<div class="notice">' + icon('info', 'sm') + '<div><b>MediaStats is running and waiting for the first playback.</b> It records playback from ' + esc(fmtDate(st.data && st.data.collectionStartedAt)) +
+      ' onwards — play something on any client and it appears here within a minute. ' + lib + ' Statistics fill in as your server is used.</div></div>';
+  }
+
   // ------------------------------------------------------------------ drawer
   function openDrawer(title, html) {
-    document.getElementById('drawerTitle').textContent = title;
-    document.getElementById('drawerBody').innerHTML = html;
-    var d = document.getElementById('drawer');
+    byId('ms-drawerTitle').textContent = title;
+    byId('ms-drawerBody').innerHTML = html;
+    var d = byId('ms-drawer');
     d.hidden = false;
-    document.getElementById('drawerClose').focus();
+    byId('ms-drawerClose').focus();
   }
-  function closeDrawer() { var d = document.getElementById('drawer'); if (d && !d.hidden) d.hidden = true; C.hideTip(); }
+  function closeDrawer() { var d = byId('ms-drawer'); if (d && !d.hidden) d.hidden = true; C.hideTip(); }
 
   function showItem(id) {
     if (!id) return;
     openDrawer('Loading…', skeleton(200));
     api('item', rangeParams({ itemId: id })).then(function (d) {
       var it = d.item, tt = itemTitle(it), s = d.summary || {};
-      document.getElementById('drawerTitle').textContent = tt.t;
+      byId('ms-drawerTitle').textContent = tt.t;
       var html = '<div style="display:grid;grid-template-columns:110px 1fr;gap:16px;align-items:start">' + posterFor(it) +
         '<div><div class="muted small">' + esc(typeLabel(it.type)) + (it.year ? ' · ' + it.year : '') + (it.runtimeTicks ? ' · ' + fmtTicks(it.runtimeTicks) : '') + '</div><div style="font-weight:600;margin:4px 0 10px">' + esc(tt.s) + '</div>' +
         '<dl class="kv"><dt>Plays</dt><dd>' + fmtNum(s.plays) + '</dd><dt>Unique viewers</dt><dd>' + fmtNum(s.viewers) + '</dd><dt>Watch time</dt><dd>' + fmtDur(s.seconds) + '</dd><dt>Completed</dt><dd>' + fmtNum(s.completed) + '</dd><dt>First played</dt><dd>' + fmtDate(s.firstPlayed) + '</dd><dt>Last played</dt><dd>' + fmtRel(s.lastPlayed) + '</dd></dl></div></div>';
@@ -459,16 +467,16 @@
       }).join('') + '</tbody></table>' : empty('No viewers', 'Nobody watched this in the selected period.')) + '</div></div>';
       var people = (d.people || []).filter(function (p) { return p.role === 'Director'; }).map(function (p) { return p.name; });
       if (people.length) html += '<div class="muted small">Directed by ' + esc(people.join(', ')) + '</div>';
-      document.getElementById('drawerBody').innerHTML = html;
-      document.querySelectorAll('#drawerBody tr[data-user]').forEach(function (tr) { tr.addEventListener('click', function () { closeDrawer(); location.hash = '#/users/' + tr.getAttribute('data-user'); }); });
-    }).catch(function (e) { document.getElementById('drawerBody').innerHTML = errorHtml(e); });
+      byId('ms-drawerBody').innerHTML = html;
+      document.querySelectorAll('#ms-drawerBody tr[data-user]').forEach(function (tr) { tr.addEventListener('click', function () { closeDrawer(); navigate('users/' + tr.getAttribute('data-user')); }); });
+    }).catch(function (e) { byId('ms-drawerBody').innerHTML = errorHtml(e); });
   }
 
   function showSession(id) {
     openDrawer('Playback session', skeleton(200));
     api('session', { id: id }).then(function (s) {
       var title = s.itemType === 'Episode' && s.seriesName ? s.seriesName + ' – ' + (s.itemName || '') : s.itemName || 'Unknown item';
-      document.getElementById('drawerTitle').textContent = title;
+      byId('ms-drawerTitle').textContent = title;
       var rows = [
         ['User', s.userName], ['Started', fmtDateTime(+s.startedAt)], ['Ended', s.endedAt ? fmtDateTime(+s.endedAt) : 'In progress'],
         ['Watched', fmtDur(+s.playSeconds)], ['Paused', fmtDur(+s.pausedSeconds)], ['Progress', s.progressPct ? fmtPct(+s.progressPct) : '–'],
@@ -483,17 +491,17 @@
         rows.push(['Reasons', (s.transcodeReasons || '').split(',').filter(Boolean).map(humanize).join(', ')]);
         rows.push(['Hardware acceleration', s.hwAccel || 'None reported']);
       }
-      document.getElementById('drawerBody').innerHTML = '<dl class="kv">' + rows.filter(function (r) { return r[1]; }).map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
-        '<div class="actions"><button class="btn sm" id="dItem">' + icon('film', 'sm') + 'Title statistics</button><a class="btn sm" href="#/users/' + esc(s.userId) + '">' + icon('user', 'sm') + 'User statistics</a></div>';
-      document.getElementById('dItem').addEventListener('click', function () { showItem(s.seriesId || s.itemId); });
-      document.querySelector('#drawerBody a').addEventListener('click', closeDrawer);
-    }).catch(function (e) { document.getElementById('drawerBody').innerHTML = errorHtml(e); });
+      byId('ms-drawerBody').innerHTML = '<dl class="kv">' + rows.filter(function (r) { return r[1]; }).map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' +
+        '<div class="actions"><button class="btn sm" id="dItem">' + icon('film', 'sm') + 'Title statistics</button><a class="btn sm" href="#" data-go="users/' + esc(s.userId) + '">' + icon('user', 'sm') + 'User statistics</a></div>';
+      byId('dItem').addEventListener('click', function () { showItem(s.seriesId || s.itemId); });
+      document.querySelector('#ms-drawerBody a').addEventListener('click', closeDrawer);
+    }).catch(function (e) { byId('ms-drawerBody').innerHTML = errorHtml(e); });
   }
 
   // Delegated clicks for content lists.
   document.addEventListener('click', function (e) {
     var b = e.target.closest('.rank-item[data-id], .poster-card[data-id], .kpi-link[data-id]');
-    if (b && b.getAttribute('data-id') && !b.closest('[data-noclick]')) showItem(b.getAttribute('data-id'));
+    if (b && b.closest('.ms-root') && b.getAttribute('data-id') && !b.closest('[data-noclick]')) showItem(b.getAttribute('data-id'));
   });
 
   // ------------------------------------------------------------------ pages
@@ -513,31 +521,37 @@
   var pageTimers = [];
   function clearTimers() { pageTimers.forEach(clearInterval); pageTimers = []; }
 
+  function navigate(path) {
+    state.path = path;
+    try { sessionStorage.setItem('mediastats.path', path); } catch (e) { /* ignore */ }
+    route();
+    if (state.rootEl && state.rootEl.getBoundingClientRect().top < 0) state.rootEl.scrollIntoView({ block: 'start' });
+  }
+
   function route() {
+    if (!state.rootEl) return;
     clearTimers();
     closeDrawer();
-    var parts = (location.hash || '#/overview').replace(/^#\/?/, '').split('?')[0].split('/');
+    var parts = (state.path || 'overview').split('/');
     var page = PAGES.filter(function (p) { return p.id === parts[0]; })[0] || PAGES[0];
-    document.querySelectorAll('#nav a').forEach(function (a) { if (a.getAttribute('data-id') === page.id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    document.getElementById('pageTitle').textContent = page.label;
-    document.getElementById('pageSubtitle').textContent = '';
-    document.getElementById('rangeControl').style.visibility = page.id === 'settings' ? 'hidden' : '';
-    document.getElementById('sidebar').classList.remove('open');
-    document.getElementById('scrim').hidden = true;
-    var content = document.getElementById('content');
+    state.rootEl.querySelectorAll('#nav a').forEach(function (a) { if (a.getAttribute('data-id') === page.id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    byId('pageTitle').textContent = page.label;
+    byId('pageSubtitle').textContent = '';
+    byId('rangeControl').style.visibility = page.id === 'settings' ? 'hidden' : '';
+    var content = byId('content');
     content.innerHTML = '';
     var tok = ++navToken;
     try {
-      page.render(content, parts.slice(1), function () { return tok === navToken; });
+      page.render(content, parts.slice(1), function () { return tok === navToken && !!state.rootEl; });
     } catch (e) {
       content.innerHTML = errorHtml(e);
     }
   }
-  function subtitle(text) { document.getElementById('pageSubtitle').textContent = text; }
+  function subtitle(text) { byId('pageSubtitle').textContent = text; }
 
   /** Runs an API call and renders into a slot, ignoring results that arrive after navigation. */
   function load(alive, promise, render, slotId) {
-    return promise.then(function (d) { if (alive()) render(d); }).catch(function (e) { if (alive()) { if (slotId) fill(slotId, errorHtml(e)); else document.getElementById('content').innerHTML = errorHtml(e); } });
+    return promise.then(function (d) { if (alive()) render(d); }).catch(function (e) { if (alive()) { if (slotId) fill(slotId, errorHtml(e)); else byId('content').innerHTML = errorHtml(e); } });
   }
 
   // ---------------------------------------------------------------- Overview
@@ -556,7 +570,7 @@
     var p = rangeParams();
     load(alive, api('overview', p), function (d) {
       var c = d.current, pv = d.previous;
-      fill(ids.note, collectionNotice(d.data));
+      fill(ids.note, gettingStarted() || collectionNotice(d.data));
       var top = d.topTitle;
       var html = [
         kpi('Total plays', 'play', fmtNum(c.plays), delta(c.plays, pv && pv.plays)),
@@ -589,7 +603,7 @@
       if (compare && prev && prev.length) {
         series.push({ name: 'Previous period', color: 'var(--prev)', dashed: true, values: cur.map(function (_, i) { return prev[i] ? val(prev[i]) : null; }), tipName: function (i) { return prev[i] ? fmtBucket(prev[i].t, b) : 'Previous'; } });
       }
-      C.line(document.getElementById(ids.series + 'c'), {
+      C.line(byId(ids.series + 'c'), {
         labels: cur.map(function (pt) { return pt.t; }), series: series, fmt: fmt, fmtAxis: metric === 'plays' ? fmtCompact : fmtHoursAxis,
         xLabel: function (i) { return fmtBucket(cur[i].t, b); }, tipTitle: function (i) { return fmtBucketLong(cur[i].t, b); }, height: 250, aria: 'Viewing activity over time',
       });
@@ -599,7 +613,7 @@
     }
     load(alive, api('series', p), function (d) { seriesData = d; drawSeries(); }, ids.series);
     onSeg('actMetric', function (v) { lsSet('actMetric', v); drawSeries(); });
-    document.getElementById('actCompare').addEventListener('change', function (e) { lsSet('actCompare', e.target.checked ? '1' : '0'); drawSeries(); });
+    byId('actCompare').addEventListener('change', function (e) { lsSet('actCompare', e.target.checked ? '1' : '0'); drawSeries(); });
 
     load(alive, api('patterns', p), function (d) { drawPatterns(d, ids); }, ids.heat);
 
@@ -690,9 +704,10 @@
       '</div></div>';
   }
   function updateFoot(n) {
-    var f = document.getElementById('sidebarFoot');
-    if (!f || !state.status) return;
-    f.innerHTML = (n ? '<div><span class="live-dot"></span>' + n + ' playing now</div>' : '') + '<div>' + esc(state.status.platform) + ' ' + esc(state.status.serverVersion || '') + '</div><div>MediaStats ' + esc(state.status.version) + '</div>';
+    var pill = byId('livePill');
+    if (pill) pill.innerHTML = n ? '<span class="live-dot"></span>' + n + ' playing now' : '';
+    var f = byId('msFoot');
+    if (f && state.status) f.textContent = 'MediaStats ' + state.status.version + ' · ' + state.status.platform + ' ' + (state.status.serverVersion || '');
   }
 
   // ---------------------------------------------------------------- Users
@@ -713,13 +728,13 @@
         if (!rows.length) { fill(ids.lb, empty('No activity yet', 'Rankings appear once users have watched something in this period.', 'trophy')); return; }
         var max = rows[0].value || 1;
         fill(ids.lb, '<div class="rank-list" data-noclick>' + rows.map(function (u) {
-          return '<a class="rank-item" href="#/users/' + esc(u.userId) + '" style="text-decoration:none"><span class="rk">' + u.rank + '</span>' + avatar({ id: u.userId, name: u.name, hasImage: u.hasImage, imageTag: u.imageTag }) +
+          return '<a class="rank-item" href="#" data-go="users/' + esc(u.userId) + '" style="text-decoration:none"><span class="rk">' + u.rank + '</span>' + avatar({ id: u.userId, name: u.name, hasImage: u.hasImage, imageTag: u.imageTag }) +
             '<span style="min-width:0"><div class="t">' + esc(u.name) + '</div><div class="meter"><i style="width:' + (u.value / max * 100).toFixed(1) + '%"></i></div></span><span class="v">' + esc(lbFmt(metric, u.value)) + '</span></a>';
         }).join('') + '</div>');
       }, ids.lb);
     }
     drawLb();
-    document.getElementById('lbMetric').addEventListener('change', function (e) { metric = e.target.value; lsSet('lbMetric', metric); drawLb(); });
+    byId('lbMetric').addEventListener('change', function (e) { metric = e.target.value; lsSet('lbMetric', metric); drawLb(); });
 
     load(alive, api('users', rangeParams()), function (users) {
       var sort = { key: 'watchSeconds', dir: -1 };
@@ -740,7 +755,7 @@
             '<td class="n">' + esc(fmtRel(u.lastActive)) + '</td><td class="n">' + fmtNum(u.plays) + '</td><td class="n">' + fmtDur(u.watchSeconds) + '</td><td class="n">' + (u.plays ? fmtDur(u.avgSessionSeconds) : '–') + '</td>' +
             '<td class="hide-sm">' + esc(u.favouriteType ? typeLabel(u.favouriteType) : '–') + '</td><td class="hide-sm">' + esc(u.topGenre || '–') + '</td></tr>';
         }).join('') + '</tbody></table></div>');
-        document.querySelectorAll('#' + ids.list + ' tr[data-id]').forEach(function (tr) { tr.addEventListener('click', function () { location.hash = '#/users/' + tr.getAttribute('data-id'); }); });
+        document.querySelectorAll('#' + ids.list + ' tr[data-id]').forEach(function (tr) { tr.addEventListener('click', function () { navigate('users/' + tr.getAttribute('data-id')); }); });
         document.querySelectorAll('#' + ids.list + ' button.sort').forEach(function (b) {
           b.addEventListener('click', function () { var k = b.getAttribute('data-k'); sort = { key: k, dir: sort.key === k ? -sort.dir : (k === 'name' ? 1 : -1) }; draw(); });
         });
@@ -752,7 +767,7 @@
 
   function pageUser(root, userId, alive) {
     var ids = { head: nid(), kpis: nid(), series: nid(), heat: nid(), hours: nid(), days: nid(), genres: nid(), actors: nid(), directors: nid(), series2: nid(), movies: nid(), types: nid(), clients: nid(), devices: nid(), hist: nid(), music: nid() };
-    root.innerHTML = '<a class="back" href="#/users">' + icon('chevronLeft', 'sm') + 'All users</a><div id="' + ids.head + '">' + skeleton(64) + '</div>' +
+    root.innerHTML = '<a class="back" href="#" data-go="users">' + icon('chevronLeft', 'sm') + 'All users</a><div id="' + ids.head + '">' + skeleton(64) + '</div>' +
       '<div class="grid g-kpi" id="' + ids.kpis + '"></div>' +
       card({ title: 'Viewing activity', tools: seg('uMetric', [['plays', 'Plays'], ['hours', 'Hours watched']], 'hours'), bodyId: ids.series, h: 230 }) +
       '<div class="grid g-21">' + card({ title: 'Viewing habits', hint: 'When this user watches, in your local time', bodyId: ids.heat, h: 200 }) + '<section class="card"><div class="card-head"><h2>By hour</h2></div><div id="' + ids.hours + '"></div><div class="card-head" style="margin:18px 0 10px"><h2>By day</h2></div><div id="' + ids.days + '"></div></section></div>' +
@@ -764,7 +779,7 @@
 
     load(alive, api('user', rangeParams({ userId: userId })), function (d) {
       var u = d.user, s = d.summary, pv = d.previous;
-      document.getElementById('pageTitle').textContent = u.name || 'User';
+      byId('pageTitle').textContent = u.name || 'User';
       subtitle(computeRange(state.range).label);
       fill(ids.head, '<div class="user-head">' + avatar(u, true) + '<div><h2>' + esc(u.name) + '</h2><div class="muted small">Last active ' + esc(fmtRel(u.lastActive)) + (d.firstPlayed ? ' · first playback recorded ' + esc(fmtDate(d.firstPlayed)) : '') + (u.isAdministrator ? ' · Administrator' : '') + '</div></div></div>');
       fill(ids.kpis, [
@@ -809,8 +824,8 @@
     });
 
     historyTable(alive, ids.hist, { userId: userId }, 'hSearch');
-    document.getElementById('uExportCsv').addEventListener('click', function () { download('export', rangeParams({ dataset: 'history', format: 'csv', userId: userId })); });
-    document.getElementById('uExportJson').addEventListener('click', function () { download('export', rangeParams({ dataset: 'report', format: 'json', userId: userId })); });
+    byId('uExportCsv').addEventListener('click', function () { download('export', rangeParams({ dataset: 'history', format: 'csv', userId: userId })); });
+    byId('uExportJson').addEventListener('click', function () { download('export', rangeParams({ dataset: 'report', format: 'json', userId: userId })); });
   }
 
   function historyTable(alive, slot, filters, searchId) {
@@ -828,13 +843,13 @@
             '<td class="hide-sm"><div>' + esc(h.device || '–') + '</div><div class="faint small">' + esc(h.client || '') + '</div></td>' +
             '<td class="hide-sm"><span class="badge ' + (m === 'Transcode' ? 'transcode' : 'direct') + '"><i style="background:' + (METHOD_COLORS[m] || 'var(--prev)') + '"></i>' + esc(METHOD_LABELS[m] || m) + '</span></td></tr>';
         }).join('') + '</tbody></table></div><div class="pager"><span>' + fmtNum(offset + 1) + '–' + fmtNum(offset + d.items.length) + ' of ' + fmtNum(d.total) + '</span><span class="actions"><button class="btn sm" data-p="-1"' + (offset ? '' : ' disabled') + '>Previous</button><button class="btn sm" data-p="1"' + (offset + limit < d.total ? '' : ' disabled') + '>Next</button></span></div>');
-        var n = document.getElementById(slot);
+        var n = byId(slot);
         n.querySelectorAll('tr[data-sid]').forEach(function (tr) { tr.addEventListener('click', function () { showSession(tr.getAttribute('data-sid')); }); });
         n.querySelectorAll('button[data-p]').forEach(function (b) { b.addEventListener('click', function () { offset = Math.max(0, offset + (+b.getAttribute('data-p')) * limit); draw(); }); });
       }, slot);
     }
     draw();
-    var s = document.getElementById(searchId), t;
+    var s = byId(searchId), t;
     if (s) s.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { search = s.value.trim(); offset = 0; draw(); }, 300); });
   }
 
@@ -843,10 +858,10 @@
     var tab = args[0] || 'overview';
     var tabs = [['overview', 'Overview'], ['movies', 'Movies'], ['tv', 'TV shows'], ['music', 'Music'], ['growth', 'Growth']];
     root.innerHTML = '<div>' + seg('libTabs', tabs, tab) + '</div><div id="libBody" style="display:flex;flex-direction:column;gap:18px"></div>';
-    onSeg('libTabs', function (v) { location.hash = '#/library/' + v; });
-    var body = document.getElementById('libBody');
+    onSeg('libTabs', function (v) { navigate('library/' + v); });
+    var body = byId('libBody');
     subtitle(tab === 'growth' ? computeRange(state.range).label : 'Current library contents');
-    document.getElementById('rangeControl').style.visibility = tab === 'growth' || tab === 'music' ? '' : 'hidden';
+    byId('rangeControl').style.visibility = tab === 'growth' || tab === 'music' ? '' : 'hidden';
     ({ overview: libOverview, movies: libMovies, tv: libTv, music: libMusic, growth: libGrowth }[tab] || libOverview)(body, alive);
   }
 
@@ -855,7 +870,7 @@
     return '<div class="notice warn">' + icon('alert', 'sm') + '<div>The library has not been indexed yet. It is indexed automatically after startup, or you can <a href="#" id="scanNow">scan it now</a>.</div></div>';
   }
   function bindScan() {
-    var a = document.getElementById('scanNow');
+    var a = byId('scanNow');
     if (a) a.addEventListener('click', function (e) { e.preventDefault(); api('scan', null, 'POST', {}).then(function () { toast('Library scan started. Refresh in a minute.'); }).catch(function (err) { toast(err.message, true); }); });
   }
 
@@ -871,7 +886,7 @@
           return '<tr><td style="font-weight:550">' + esc(l.name) + '</td><td class="n">' + fmtNum(l.movies) + '</td><td class="n">' + fmtNum(l.series) + '</td><td class="n">' + fmtNum(l.episodes) + '</td><td class="n">' + fmtNum(l.tracks) + '</td><td class="n">' + esc(fmtBytes(l.sizeBytes)) + '</td></tr>';
         }).join('') + '</tbody></table></div>' : empty('No libraries indexed', '') }) +
         card({ title: 'Storage by library', bodyId: id + 's', body: '<div></div>' }) + '</div>');
-      C.share(document.getElementById(id + 's').firstChild, d.libraries.slice(0, 8).map(function (l, i) { return { label: l.name, value: l.sizeBytes, color: 'var(--s' + (i + 1) + ')', display: fmtBytes(l.sizeBytes) }; }), { aria: 'Storage by library' });
+      C.share(byId(id + 's').firstChild, d.libraries.slice(0, 8).map(function (l, i) { return { label: l.name, value: l.sizeBytes, color: 'var(--s' + (i + 1) + ')', display: fmtBytes(l.sizeBytes) }; }), { aria: 'Storage by library' });
       bindScan();
     }, id);
   }
@@ -882,7 +897,7 @@
       var total = rows.reduce(function (a, r) { return a + r.count; }, 0);
       var id = nid();
       setTimeout(function () {
-        var n = document.getElementById(id);
+        var n = byId(id);
         if (n) C.hbars(n, rows.map(function (r) { return { label: k[2] ? k[2](r.name) : r.name, value: r.count, display: fmtNum(r.count), sub: total ? fmtPct(r.count / total * 100, 0) : '' }; }), { tip: function (it) { return '<div class="tt-h">' + esc(it.label) + '</div>' + C.row(null, 'Items', it.display); } });
       });
       return card({ title: k[1], bodyId: id, body: ' ' });
@@ -910,13 +925,13 @@
         '<div style="margin-top:16px">' + breakdownCards(b, [['genre', 'Genres'], ['decade', 'Decade released'], ['resolution', 'Resolution'], ['videoCodec', 'Video codec', upper], ['audioCodec', 'Audio codec', upper], ['container', 'Container', upper], ['language', 'Audio language', lang], ['certification', 'Certification'], ['videoRange', 'Dynamic range']]) + '</div>' +
         '<div class="grid g-2" style="margin-top:16px">' + card({ title: 'Recently added', body: posterRow(d.recentlyAdded, function (r) { return 'Added ' + fmtRel(r.dateAdded); }) }) + card({ title: 'Never watched', hint: fmtNum(d.neverWatchedCount) + ' movies have never been played · longest-waiting first', body: posterRow(d.neverWatched, function (r) { return 'Added ' + fmtDate(r.dateAdded); }) }) + '</div>' +
         '<div class="grid g-2" style="margin-top:16px">' + card({ title: 'Oldest movies', body: posterRow(d.oldest) }) + card({ title: 'Newest movies', body: posterRow(d.newest) }) + '</div>');
-      C.share(document.getElementById(wId).firstChild, [{ label: 'Watched', value: d.watched, color: 'var(--s1)', display: fmtNum(d.watched) }, { label: 'Unwatched', value: d.unwatched, color: 'var(--prev)', display: fmtNum(d.unwatched) }], { aria: 'Watched vs unwatched movies' });
+      C.share(byId(wId).firstChild, [{ label: 'Watched', value: d.watched, color: 'var(--s1)', display: fmtNum(d.watched) }, { label: 'Unwatched', value: d.unwatched, color: 'var(--prev)', display: fmtNum(d.unwatched) }], { aria: 'Watched vs unwatched movies' });
       if (years.length) {
         var y0 = +years[0].name, y1 = +years[years.length - 1].name, map = {};
         years.forEach(function (y) { map[y.name] = y.count; });
         var labels = [];
         for (var y = y0; y <= y1; y++) labels.push(String(y));
-        C.bars(document.getElementById(yId).firstChild, { labels: labels, values: labels.map(function (l) { return map[l] || 0; }), color: 'var(--s1)', fmt: fmtNum, height: 190, aria: 'Movies by release year', tip: function (i) { return '<div class="tt-h">' + labels[i] + '</div>' + C.row('var(--s1)', 'Movies', fmtNum(map[labels[i]] || 0)); }, xLabel: function (i) { return +labels[i] % 10 === 0 ? labels[i] : ''; } });
+        C.bars(byId(yId).firstChild, { labels: labels, values: labels.map(function (l) { return map[l] || 0; }), color: 'var(--s1)', fmt: fmtNum, height: 190, aria: 'Movies by release year', tip: function (i) { return '<div class="tt-h">' + labels[i] + '</div>' + C.row('var(--s1)', 'Movies', fmtNum(map[labels[i]] || 0)); }, xLabel: function (i) { return +labels[i] % 10 === 0 ? labels[i] : ''; } });
       } else fill(yId, empty('No release years', ''));
       bindScan();
     }, id);
@@ -940,7 +955,7 @@
         card({ title: 'Recently added episodes', body: d.recentEpisodes.length ? '<div class="rank-list">' + d.recentEpisodes.map(function (e) { var r = { id: e.id, type: 'Episode', seriesId: e.seriesId, seriesName: e.seriesName, name: e.name, season: e.season, episode: e.episode }; var tt = itemTitle(r); return '<button class="rank-item noimg" data-id="' + esc(e.seriesId || e.id) + '" style="grid-template-columns:38px minmax(0,1fr) auto">' + posterFor(r) + '<span style="min-width:0"><div class="t">' + esc(tt.t) + '</div><div class="s">' + esc(tt.s) + '</div></span><span class="faint small">' + esc(fmtRel(e.dateAdded)) + '</span></button>'; }).join('') + '</div>' : empty('None', '') }) + '</div>' +
         '<div style="margin-top:16px">' + card({ title: 'Recently added series', body: posterRow(d.recentSeries.map(function (r) { r.type = 'Series'; return r; }), function (r) { return 'Added ' + fmtRel(r.dateAdded); }) }) + '</div>' +
         '<div style="margin-top:16px">' + breakdownCards(d.breakdowns, [['genre', 'Series genres'], ['resolution', 'Episode resolution'], ['videoCodec', 'Video codec', upper], ['audioCodec', 'Audio codec', upper], ['language', 'Audio language', lang], ['videoRange', 'Dynamic range']]) + '</div>');
-      C.share(document.getElementById(wId).firstChild, [{ label: 'Watched', value: d.watchedEpisodes, color: 'var(--s1)', display: fmtNum(d.watchedEpisodes) }, { label: 'Unwatched', value: d.unwatchedEpisodes, color: 'var(--prev)', display: fmtNum(d.unwatchedEpisodes) }], { aria: 'Watched vs unwatched episodes' });
+      C.share(byId(wId).firstChild, [{ label: 'Watched', value: d.watchedEpisodes, color: 'var(--s1)', display: fmtNum(d.watchedEpisodes) }, { label: 'Unwatched', value: d.unwatchedEpisodes, color: 'var(--prev)', display: fmtNum(d.unwatchedEpisodes) }], { aria: 'Watched vs unwatched episodes' });
       bindScan();
     }, id);
   }
@@ -959,8 +974,8 @@
         card({ title: 'Most played albums', body: rankList(res[2].map(function (r) { r.type = 'MusicAlbum'; return r; }), function (r) { return r.plays; }, function (r) { return r.artist || ''; }, { emptyText: 'No music played in this period.' }) }) +
         card({ title: 'Most played tracks', body: rankList(res[3], function (r) { return r.plays; }, null, { emptyText: 'No music played in this period.' }) }) + '</div>' +
         '<div class="grid g-2" style="margin-top:16px">' + card({ title: 'Genres', bodyId: gId, body: '<div></div>' }) + card({ title: 'Formats', bodyId: cId, body: '<div></div>' }) + '</div>');
-      C.hbars(document.getElementById(gId).firstChild, d.genres.map(function (g) { return { label: g.name, value: g.count, display: fmtNum(g.count) }; }));
-      C.hbars(document.getElementById(cId).firstChild, d.codecs.map(function (g) { return { label: upper(g.name), value: g.count, display: fmtNum(g.count), sub: fmtBytes(g.sizeBytes) }; }));
+      C.hbars(byId(gId).firstChild, d.genres.map(function (g) { return { label: g.name, value: g.count, display: fmtNum(g.count) }; }));
+      C.hbars(byId(cId).firstChild, d.codecs.map(function (g) { return { label: upper(g.name), value: g.count, display: fmtNum(g.count), sub: fmtBytes(g.sizeBytes) }; }));
     }, id);
   }
 
@@ -1038,7 +1053,7 @@
       qs.forEach(function (q) {
         var rows = d[q[0]] || [];
         var total = rows.reduce(function (a, r) { return a + r.plays; }, 0);
-        C.hbars(document.getElementById(ids.q + q[0]).firstChild, rows.map(function (r) { return { label: q[2] ? q[2](r.name) : r.name, value: r.plays, display: fmtNum(r.plays), sub: total ? fmtPct(r.plays / total * 100, 0) : '' }; }), {
+        C.hbars(byId(ids.q + q[0]).firstChild, rows.map(function (r) { return { label: q[2] ? q[2](r.name) : r.name, value: r.plays, display: fmtNum(r.plays), sub: total ? fmtPct(r.plays / total * 100, 0) : '' }; }), {
           tip: function (it) { return '<div class="tt-h">' + esc(it.label) + '</div>' + C.row(null, 'Sessions', it.display) + C.row(null, 'Share', it.sub); },
         });
       });
@@ -1067,7 +1082,7 @@
         rewatch: 'Completed re-watches by the same user (each user\'s second and later complete viewings).',
         abandoned: 'Users who started it but never finished it within the period.',
       }[metric];
-      document.getElementById('popHint').textContent = h;
+      byId('popHint').textContent = h;
     }
     function draw() {
       hint();
@@ -1090,7 +1105,7 @@
           return bits.join(' · ');
         };
         fill(listId, rankList(rows, valueOf, sub, { noImage: noImg, fmt: fmtV, unit: function () { return unit; }, color: metric === 'abandoned' ? 'var(--s2)' : 'var(--s1)' }));
-        if (noImg) document.getElementById(listId).querySelector('.rank-list').setAttribute('data-noclick', '');
+        if (noImg) byId(listId).querySelector('.rank-list').setAttribute('data-noclick', '');
       }, listId);
     }
     onSeg('popKind', function (v) { kind = v; lsSet('popKind', v); draw(); });
@@ -1116,7 +1131,7 @@
       '<select id="aType" aria-label="Media type"><option value="">All media</option><option value="Movie">Movies</option><option value="Episode">TV episodes</option><option value="Audio">Music</option><option value="Series">Series</option><option value="MusicAlbum">Albums</option></select></div></div>' +
       card({ title: 'Activity feed', bodyId: listId, h: 400 });
     api('users', rangeParams({ from: 0 })).then(function (users) {
-      var sel = document.getElementById('aUser');
+      var sel = byId('aUser');
       if (sel) users.forEach(function (u) { var o = document.createElement('option'); o.value = u.id; o.textContent = u.name; sel.appendChild(o); });
     }).catch(function () { /* filter list is optional */ });
     var items = [], next = null;
@@ -1154,15 +1169,15 @@
             var a = byId[b.getAttribute('data-a')];
             if (a.sessionId) showSession(a.sessionId);
             else if (a.itemId) showItem(a.seriesId && a.itemType === 'Episode' ? a.seriesId : a.itemId);
-            else if (a.userId) location.hash = '#/users/' + a.userId;
+            else if (a.userId) navigate('users/' + a.userId);
           });
         });
-        var more = document.getElementById('aMore');
+        var more = byId('aMore');
         if (more) more.addEventListener('click', function () { more.disabled = true; draw(false); });
       }, listId);
     }
     ['aUser', 'aKind', 'aType'].forEach(function (idn, i) {
-      document.getElementById(idn).addEventListener('change', function (e) { f[['userId', 'kind', 'type'][i]] = e.target.value; draw(true); });
+      byId(idn).addEventListener('change', function (e) { f[['userId', 'kind', 'type'][i]] = e.target.value; draw(true); });
     });
     draw(true);
   }
@@ -1187,23 +1202,23 @@
       '<div class="grid g-2">' + card({ title: 'Complete analytics report', hint: 'Everything above in one file. CSV downloads as a ZIP of tables.', body: '<div class="actions"><button class="btn primary" data-ds="report" data-f="json">' + icon('download', 'sm') + 'Report (JSON)</button><button class="btn" data-ds="report" data-f="csv">' + icon('download', 'sm') + 'Report (CSV / ZIP)</button></div>' }) +
       card({ title: 'Database backup', hint: 'A consistent copy of the SQLite database, including all raw history. Not anonymised.', body: '<div class="actions"><button class="btn" id="exDb">' + icon('database', 'sm') + 'Download database</button></div>' }) + '</div>';
     api('users', rangeParams({ from: 0 })).then(function (users) {
-      var sel = document.getElementById('exUser');
+      var sel = byId('exUser');
       if (sel) users.forEach(function (u) { var o = document.createElement('option'); o.value = u.id; o.textContent = u.name; sel.appendChild(o); });
     }).catch(function () { /* optional */ });
     api('settings').then(function (s) {
       if (s.settings.anonymiseExports && alive()) {
-        var c = document.getElementById('exAnon');
+        var c = byId('exAnon');
         c.checked = true; c.disabled = true;
-        document.getElementById('exAnonNote').textContent = 'Always on (set in Settings)';
+        byId('exAnonNote').textContent = 'Always on (set in Settings)';
       }
     }).catch(function () { /* optional */ });
     root.querySelectorAll('button[data-ds]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var p = rangeParams({ dataset: b.getAttribute('data-ds'), format: b.getAttribute('data-f'), userId: document.getElementById('exUser').value, anonymise: document.getElementById('exAnon').checked ? '1' : '' });
+        var p = rangeParams({ dataset: b.getAttribute('data-ds'), format: b.getAttribute('data-f'), userId: byId('exUser').value, anonymise: byId('exAnon').checked ? '1' : '' });
         download('export', p);
       });
     });
-    document.getElementById('exDb').addEventListener('click', function () { download('backup'); });
+    byId('exDb').addEventListener('click', function () { download('backup'); });
   }
 
   // ---------------------------------------------------------------- Settings
@@ -1260,7 +1275,7 @@
           if (e.target.checked && !x) l.insertAdjacentHTML('afterbegin', icon('x', 'sm')); else if (!e.target.checked && x) x.remove();
         });
       });
-      document.getElementById('saveBtn').addEventListener('click', function () {
+      byId('saveBtn').addEventListener('click', function () {
         var body = {};
         root.querySelectorAll('[data-k]').forEach(function (i) {
           var k = i.getAttribute('data-k');
@@ -1271,7 +1286,7 @@
         root.querySelectorAll('[data-list]').forEach(function (g) {
           body[g.getAttribute('data-list')] = Array.prototype.map.call(g.querySelectorAll('input:checked'), function (i) { return i.value; });
         });
-        var stEl = document.getElementById('saveState');
+        var stEl = byId('saveState');
         stEl.textContent = 'Saving…';
         api('settings', null, 'POST', body).then(function (r) {
           stEl.textContent = 'Saved';
@@ -1291,13 +1306,13 @@
           }).catch(function (e) { toast(e.message, true); }).then(function () { b.disabled = false; });
         });
       });
-      document.getElementById('dlDb').addEventListener('click', function () { download('backup'); });
-      document.getElementById('clearBtn').addEventListener('click', function () {
+      byId('dlDb').addEventListener('click', function () { download('backup'); });
+      byId('clearBtn').addEventListener('click', function () {
         openDrawer('Clear all history', '<p>This permanently deletes <b>' + fmtNum(cnt.sessions) + '</b> playback sessions and all activity, aggregates and snapshots.</p><p class="muted small">Type <b>DELETE</b> to confirm.</p><input type="text" id="clearConfirm" autocomplete="off" aria-label="Type DELETE to confirm"><div class="actions"><button class="btn danger solid" id="clearGo" disabled>' + icon('trash', 'sm') + 'Delete everything</button><button class="btn" id="clearCancel">Cancel</button></div>');
-        var inp = document.getElementById('clearConfirm'), go = document.getElementById('clearGo');
+        var inp = byId('clearConfirm'), go = byId('clearGo');
         inp.focus();
         inp.addEventListener('input', function () { go.disabled = inp.value !== 'DELETE'; });
-        document.getElementById('clearCancel').addEventListener('click', closeDrawer);
+        byId('clearCancel').addEventListener('click', closeDrawer);
         go.addEventListener('click', function () {
           go.disabled = true;
           api('clear', null, 'POST', { confirm: inp.value }).then(function () { closeDrawer(); toast('All history cleared'); route(); }).catch(function (e) { toast(e.message, true); go.disabled = false; });
@@ -1306,49 +1321,103 @@
     });
   }
 
-  // ------------------------------------------------------------------ boot
-  function buildNav() {
-    document.querySelector('.brand-mark').innerHTML = icon('chart');
-    document.getElementById('nav').innerHTML = PAGES.map(function (p) {
-      return p.sep ? '<div class="sep"></div>' : '<a href="#/' + p.id + '" data-id="' + p.id + '">' + icon(p.icon) + '<span>' + esc(p.label) + '</span></a>';
-    }).join('');
-    document.getElementById('menuBtn').innerHTML = icon('menu');
-    document.getElementById('refreshBtn').innerHTML = icon('refresh');
-    document.getElementById('popoutBtn').innerHTML = icon('external');
-    document.getElementById('drawerClose').innerHTML = icon('x');
-    setThemeIcon();
-    document.getElementById('menuBtn').addEventListener('click', function () { document.getElementById('sidebar').classList.add('open'); document.getElementById('scrim').hidden = false; });
-    document.getElementById('scrim').addEventListener('click', function () { document.getElementById('sidebar').classList.remove('open'); document.getElementById('scrim').hidden = true; });
-    document.getElementById('refreshBtn').addEventListener('click', function () { route(); });
-    document.getElementById('popoutBtn').addEventListener('click', function () { window.open(location.href, '_blank'); });
-    document.getElementById('themeBtn').addEventListener('click', function () {
-      var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-      document.documentElement.setAttribute('data-theme', next);
-      lsSet('theme', next);
-      setThemeIcon();
-      route();
-    });
-    document.getElementById('drawer').addEventListener('click', function (e) { if (e.target.id === 'drawer') closeDrawer(); });
-    document.getElementById('drawerClose').addEventListener('click', closeDrawer);
-    if (window.top !== window) document.getElementById('popoutBtn').classList.remove('hide-mobile');
+  // ------------------------------------------------------------------ mounting inside the server UI
+  function byId(id) {
+    var r = state.rootEl;
+    var n = r ? r.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(id) : id)) : null;
+    return n || document.getElementById(id);
   }
-  function setThemeIcon() { document.getElementById('themeBtn').innerHTML = icon(document.documentElement.getAttribute('data-theme') === 'light' ? 'moon' : 'sun'); }
 
-  function boot() {
-    state.range = loadRange();
-    state.token = findToken();
-    buildNav();
+  function luminance(color) {
+    var m = (color || '').match(/[\d.]+/g);
+    if (!m || m.length < 3 || (m.length > 3 && +m[3] < 0.5)) return null; // transparent: keep looking
+    return 0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2];
+  }
+
+  /** Light or dark, taken from the server page's own background so the dashboard matches the active theme. */
+  function detectTheme(el) {
+    for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+      var l = luminance(getComputedStyle(n).backgroundColor);
+      if (l != null) return l < 140 ? 'dark' : 'light';
+    }
+    var lb = luminance(getComputedStyle(document.documentElement).backgroundColor);
+    return lb != null && lb >= 140 ? 'light' : 'dark';
+  }
+
+  /** Overlays (drawer, tooltip, toast) live in one body-level layer so page transforms cannot clip them. */
+  function ensureLayer(theme) {
+    var layer = document.getElementById('ms-layer');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'ms-layer';
+      layer.className = 'ms-root ms-layer';
+      layer.innerHTML = '<div class="drawer" id="ms-drawer" role="dialog" aria-modal="true" aria-labelledby="ms-drawerTitle" hidden><div class="drawer-panel"><div class="drawer-head"><h2 id="ms-drawerTitle"></h2><button class="icon-btn" id="ms-drawerClose" aria-label="Close">' + icon('x') + '</button></div><div class="drawer-body" id="ms-drawerBody"></div></div></div>' +
+        '<div class="tooltip" id="ms-tooltip" role="status" aria-live="polite" hidden></div><div class="toast" id="ms-toast" role="status" aria-live="polite" hidden></div>';
+      document.body.appendChild(layer);
+      layer.querySelector('#ms-drawer').addEventListener('click', function (e) { if (e.target.id === 'ms-drawer') closeDrawer(); });
+      layer.querySelector('#ms-drawerClose').addEventListener('click', closeDrawer);
+    }
+    layer.setAttribute('data-theme', theme);
+  }
+
+  var SHELL =
+    '<div class="ms-head"><div class="ms-title"><span class="brand-mark" aria-hidden="true">' + icon('chart') + '</span><div style="min-width:0"><h1 id="pageTitle">Overview</h1><div class="subtitle" id="pageSubtitle"></div></div></div>' +
+    '<div class="topbar-actions"><span class="live-pill" id="livePill"></span><div class="range" id="rangeControl"></div><button class="icon-btn" id="refreshBtn" title="Refresh" aria-label="Refresh">' + icon('refresh') + '</button></div></div>' +
+    '<nav class="tabs" id="nav" aria-label="MediaStats sections"></nav><div class="notice-area" id="notices"></div><div class="content" id="content" tabindex="-1"></div><div class="ms-foot" id="msFoot"></div>';
+
+  /**
+   * Renders the dashboard into `container` (an element of the server's plugin page). Safe to call
+   * again when the server re-shows a cached page: it refreshes instead of re-creating.
+   */
+  function mount(container, apiClient) {
+    if (!container) return;
+    state.host = apiClient || window.ApiClient || null;
+    var root = null;
+    for (var i = 0; i < container.children.length; i++) if (container.children[i].classList.contains('ms-root')) root = container.children[i];
+    var theme = detectTheme(container);
+    if (!root) {
+      root = document.createElement('div');
+      root.className = 'ms-root';
+      root.innerHTML = SHELL;
+      container.appendChild(root);
+      root.querySelector('#nav').innerHTML = PAGES.filter(function (p) { return !p.sep; }).map(function (p) {
+        return '<a href="#" data-go="' + p.id + '" data-id="' + p.id + '">' + icon(p.icon, 'sm') + '<span>' + esc(p.label) + '</span></a>';
+      }).join('');
+      root.querySelector('#refreshBtn').addEventListener('click', function () { route(); });
+    }
+    root.setAttribute('data-theme', theme);
+    ensureLayer(theme);
+    state.rootEl = root;
+    if (!state.path) { try { state.path = sessionStorage.getItem('mediastats.path') || 'overview'; } catch (e) { state.path = 'overview'; } }
+    state.range = state.range || loadRange();
     renderRangeControl();
+    if (!token()) { byId('content').innerHTML = card({ body: errorHtml({ status: 401 }) }); return; }
     api('status').then(function (st) {
       state.status = st;
       updateFoot(st.trackingNow);
-      if (!st.collectionEnabled) document.getElementById('notices').innerHTML = '<div class="notice warn">' + icon('pause', 'sm') + '<div>Analytics collection is paused. <a href="#/settings">Open settings</a></div></div>';
-      window.addEventListener('hashchange', route);
+      byId('notices').innerHTML = st.collectionEnabled ? '' : '<div class="notice warn">' + icon('pause', 'sm') + '<div>Analytics collection is paused. <a href="#" data-go="settings">Open settings</a></div></div>';
       route();
     }).catch(function (e) {
-      document.getElementById('content').innerHTML = card({ body: errorHtml(e) });
+      byId('content').innerHTML = card({ body: errorHtml(e) });
     });
   }
 
-  boot();
+  /** Called when the server destroys the page: stop timers and release the DOM reference. */
+  function unmount() {
+    clearTimers();
+    closeDrawer();
+    navToken++;
+    state.rootEl = null;
+  }
+
+  // In-dashboard links (<a data-go="...">) navigate without touching the server's own URL routing.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('[data-go]');
+    if (!a || !a.closest('.ms-root')) return;
+    e.preventDefault();
+    closeDrawer();
+    navigate(a.getAttribute('data-go'));
+  });
+
+  window.MediaStatsApp = { mount: mount, unmount: unmount, version: '1.0.0' };
 })();
