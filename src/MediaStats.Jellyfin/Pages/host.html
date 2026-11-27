@@ -1,0 +1,25 @@
+<div id="mediaStatsHostPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button">
+    <style>
+        #mediaStatsHostPage .content-primary { padding: 0 !important; max-width: none !important; }
+        #mediaStatsFrame { display: block; width: 100%; border: 0; height: calc(100vh - 4.5em); background: #0b0d12; }
+    </style>
+    <div data-role="content">
+        <div class="content-primary">
+            <iframe id="mediaStatsFrame" title="MediaStats" referrerpolicy="same-origin"></iframe>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var page = document.querySelector('#mediaStatsHostPage');
+            var frame = page.querySelector('#mediaStatsFrame');
+            function load() {
+                // ApiClient.getUrl honours any configured base URL. The dashboard reads the access
+                // token from this (same-origin) parent window; it is never placed in the URL.
+                var url = window.ApiClient ? ApiClient.getUrl('MediaStats/Ui/index.html') : '../MediaStats/Ui/index.html';
+                if (frame.getAttribute('src') !== url) frame.setAttribute('src', url);
+            }
+            page.addEventListener('pageshow', load);
+            load();
+        })();
+    </script>
+</div>

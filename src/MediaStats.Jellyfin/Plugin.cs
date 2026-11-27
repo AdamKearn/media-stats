@@ -1,0 +1,50 @@
+using System;
+using System.Collections.Generic;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Common.Plugins;
+using MediaBrowser.Model.Plugins;
+using MediaBrowser.Model.Serialization;
+using MediaStats.Core.Model;
+
+namespace MediaStats.Jellyfin
+{
+    public class PluginConfiguration : BasePluginConfiguration
+    {
+        public MediaStatsSettings Settings { get; set; } = new MediaStatsSettings();
+    }
+
+    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
+    {
+        public static readonly Guid PluginId = new Guid("871099f9-3c49-4644-ba0d-a385d8614e89");
+
+        public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
+            : base(applicationPaths, xmlSerializer)
+        {
+            Instance = this;
+        }
+
+        public static Plugin Instance { get; private set; }
+
+        public override string Name => "MediaStats";
+
+        public override Guid Id => PluginId;
+
+        public override string Description => "Playback, user and library analytics dashboard for Jellyfin.";
+
+        public IEnumerable<PluginPageInfo> GetPages()
+        {
+            return new[]
+            {
+                new PluginPageInfo
+                {
+                    Name = "MediaStats",
+                    DisplayName = "MediaStats",
+                    EmbeddedResourcePath = GetType().Namespace + ".Pages.host.html",
+                    EnableInMainMenu = true,
+                    MenuSection = "server",
+                    MenuIcon = "insights",
+                },
+            };
+        }
+    }
+}

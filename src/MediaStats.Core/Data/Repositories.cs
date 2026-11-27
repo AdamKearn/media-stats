@@ -155,15 +155,17 @@ namespace MediaStats.Core.Data
                 c.Execute("INSERT OR IGNORE INTO item_genres(item_id,genre) VALUES(@id,@g)", new SqlArgs { ["@id"] = i.Id, ["@g"] = g });
             }
 
-            c.Execute("DELETE FROM item_people WHERE item_id=@id", idArg);
+            // Cast is stored against the series for episodes (servers model regular cast at series level).
+            var peopleKey = string.IsNullOrEmpty(i.SeriesId) ? i.Id : i.SeriesId;
+            if (Distinct(i.Actors).Any() || Distinct(i.Directors).Any() || peopleKey == i.Id) c.Execute("DELETE FROM item_people WHERE item_id=@id", new SqlArgs { ["@id"] = peopleKey });
             foreach (var p in Distinct(i.Actors).Take(15))
             {
-                c.Execute("INSERT OR IGNORE INTO item_people(item_id,person,role) VALUES(@id,@p,'Actor')", new SqlArgs { ["@id"] = i.Id, ["@p"] = p });
+                c.Execute("INSERT OR IGNORE INTO item_people(item_id,person,role) VALUES(@id,@p,'Actor')", new SqlArgs { ["@id"] = peopleKey, ["@p"] = p });
             }
 
             foreach (var p in Distinct(i.Directors).Take(5))
             {
-                c.Execute("INSERT OR IGNORE INTO item_people(item_id,person,role) VALUES(@id,@p,'Director')", new SqlArgs { ["@id"] = i.Id, ["@p"] = p });
+                c.Execute("INSERT OR IGNORE INTO item_people(item_id,person,role) VALUES(@id,@p,'Director')", new SqlArgs { ["@id"] = peopleKey, ["@p"] = p });
             }
 
             // Series / album roll-ups get their own item rows so names resolve even after deletion.

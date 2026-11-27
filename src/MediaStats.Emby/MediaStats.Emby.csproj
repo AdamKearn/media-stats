@@ -11,6 +11,8 @@
     <!-- Provided by the Emby server at runtime: compile-only references. -->
     <PackageReference Include="MediaBrowser.Server.Core" Version="$(EmbyVersion)" ExcludeAssets="runtime" />
     <PackageReference Include="MediaBrowser.Common" Version="$(EmbyVersion)" ExcludeAssets="runtime" />
+    <!-- Compile-time only: the .NET runtime Emby runs on provides these types. -->
+    <PackageReference Include="System.Memory" Version="4.6.3" ExcludeAssets="runtime" />
   </ItemGroup>
 
   <!--
