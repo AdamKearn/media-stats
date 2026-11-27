@@ -26,6 +26,7 @@ fi
 echo "==> Building Jellyfin plugin (Jellyfin $JF_VERSION, targetAbi $JF_ABI)"
 "$DOTNET" publish "$ROOT/src/MediaStats.Jellyfin" -c Release -o "$ROOT/artifacts/jellyfin" --nologo -v q
 cp "$ROOT/artifacts/jellyfin/MediaStats.Jellyfin.dll" "$ROOT/artifacts/jellyfin/MediaStats.Core.dll" "$STAGE/jellyfin/"
+cp "$ROOT/assets/thumb.png" "$STAGE/jellyfin/thumb.png"
 TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 cat > "$STAGE/jellyfin/meta.json" <<EOF
 {
@@ -41,6 +42,7 @@ cat > "$STAGE/jellyfin/meta.json" <<EOF
   "version": "$VERSION.0",
   "status": "Active",
   "autoUpdate": false,
+  "imagePath": "thumb.png",
   "assemblies": ["MediaStats.Core.dll", "MediaStats.Jellyfin.dll"]
 }
 EOF

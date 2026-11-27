@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- Source for assets/thumb.png (the plugin image shown by Emby/Jellyfin). Rendered at 1280x720 layout, captured at 0.5 scale (640x360):
+     msedge --headless=new --hide-scrollbars --force-device-scale-factor=0.5 --window-size=1280,720 --screenshot=thumb.png thumb.html -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; }
+  body {
+    background:
+      radial-gradient(900px 520px at 85% 15%, rgba(106, 76, 226, 0.35), transparent 60%),
+      radial-gradient(800px 600px at 10% 100%, rgba(51, 140, 237, 0.28), transparent 60%),
+      #0d1018;
+    font-family: "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #fff;
+    position: relative;
+  }
+  .grid line { stroke: rgba(255, 255, 255, 0.06); stroke-width: 2; }
+  .chart { position: absolute; left: 0; right: 0; bottom: 0; }
+  .content { position: absolute; left: 110px; top: 210px; display: flex; align-items: center; gap: 56px; }
+  .tile {
+    width: 220px; height: 220px; border-radius: 52px;
+    background: linear-gradient(135deg, #338ced 0%, #6a4ce2 100%);
+    box-shadow: 0 30px 80px rgba(51, 140, 237, 0.35), inset 0 0 0 2px rgba(255, 255, 255, 0.18);
+    display: grid; place-items: center;
+  }
+  .name { font-size: 132px; font-weight: 700; letter-spacing: -4px; line-height: 1; }
+  .tag { margin-top: 22px; font-size: 44px; font-weight: 500; color: rgba(255, 255, 255, 0.72); letter-spacing: -0.5px; }
+</style>
+</head>
+<body>
+  <svg class="chart" width="1280" height="720" viewBox="0 0 1280 720" aria-hidden="true">
+    <g class="grid">
+      <line x1="0" y1="560" x2="1280" y2="560"/><line x1="0" y1="620" x2="1280" y2="620"/><line x1="0" y1="680" x2="1280" y2="680"/>
+    </g>
+    <defs>
+      <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#338ced" stop-opacity="0.35"/>
+        <stop offset="1" stop-color="#338ced" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <path d="M0,640 L110,612 L220,628 L330,575 L440,598 L550,548 L660,566 L770,520 L880,540 L990,488 L1100,505 L1210,452 L1280,462 L1280,720 L0,720 Z" fill="url(#fill)"/>
+    <path d="M0,640 L110,612 L220,628 L330,575 L440,598 L550,548 L660,566 L770,520 L880,540 L990,488 L1100,505 L1210,452 L1280,462" fill="none" stroke="#519ced" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>
+  <div class="content">
+    <div class="tile">
+      <svg width="124" height="124" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>
+      </svg>
+    </div>
+    <div>
+      <div class="name">MediaStats</div>
+      <div class="tag">Playback &amp; library analytics</div>
+    </div>
+  </div>
+</body>
+</html>

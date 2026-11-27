@@ -304,13 +304,13 @@
   }
 
   function renderRangeControl() {
-    var host = byId('rangeControl');
+    var wrap = byId('rangeControl');
     var r = computeRange(state.range);
-    host.innerHTML = '<button class="btn range-btn" id="rangeBtn" aria-haspopup="true" aria-expanded="false">' + icon('calendar', 'sm') + '<span>' + esc(r.label) + '</span>' + icon('chevronDown', 'sm') + '</button>';
-    var btn = host.querySelector('#rangeBtn');
+    wrap.innerHTML = '<button class="btn range-btn" id="rangeBtn" aria-haspopup="true" aria-expanded="false">' + icon('calendar', 'sm') + '<span>' + esc(r.label) + '</span>' + icon('chevronDown', 'sm') + '</button>';
+    var btn = wrap.querySelector('#rangeBtn');
     btn.addEventListener('click', function (e) {
       e.stopPropagation();
-      var open = host.querySelector('.range-menu');
+      var open = wrap.querySelector('.range-menu');
       if (open) { open.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
       btn.setAttribute('aria-expanded', 'true');
       var menu = document.createElement('div');
@@ -322,7 +322,7 @@
       menu.innerHTML = PRESETS.map(function (p) {
         return '<button class="opt" role="menuitemradio" aria-checked="' + (state.range.id === p.id) + '" data-id="' + p.id + '">' + esc(p.label) + (state.range.id === p.id ? icon('check', 'sm') : '') + '</button>';
       }).join('') + '<div class="range-custom"><label>From<input type="date" id="rcFrom" value="' + cf + '" max="' + isoDate(today) + '"></label><label>To<input type="date" id="rcTo" value="' + ct + '" max="' + isoDate(today) + '"></label><button class="btn sm primary" id="rcApply">Apply custom range</button></div>';
-      host.appendChild(menu);
+      wrap.appendChild(menu);
       menu.addEventListener('click', function (ev) { ev.stopPropagation(); });
       menu.querySelectorAll('button.opt').forEach(function (b) {
         b.addEventListener('click', function () { setRange({ id: b.getAttribute('data-id') }); });
@@ -1162,11 +1162,11 @@
         });
         html += '</div>' + (next ? '<div style="text-align:center;margin-top:12px"><button class="btn" id="aMore">Load more</button></div>' : '');
         fill(listId, html);
-        var byId = {};
-        items.forEach(function (a) { byId[a.id] = a; });
+        var itemsById = {};
+        items.forEach(function (a) { itemsById[a.id] = a; });
         document.querySelectorAll('#' + listId + ' .feed-item').forEach(function (b) {
           b.addEventListener('click', function () {
-            var a = byId[b.getAttribute('data-a')];
+            var a = itemsById[b.getAttribute('data-a')];
             if (a.sessionId) showSession(a.sessionId);
             else if (a.itemId) showItem(a.seriesId && a.itemType === 'Episode' ? a.seriesId : a.itemId);
             else if (a.userId) navigate('users/' + a.userId);
@@ -1437,7 +1437,6 @@
   function layoutSticky() {
     var r = state.rootEl;
     if (!r) return;
-    r.style.setProperty('--ms-sticky-top', stickyTop(r) + 'px');
     var bg = hostBackground(r.parentElement);
     var layer = document.getElementById('ms-layer');
     [r, layer].forEach(function (el) {

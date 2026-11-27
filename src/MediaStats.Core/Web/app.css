@@ -98,8 +98,7 @@
 .ms-root .ms-title h1 { font-size: 20px; }
 .ms-root .subtitle { color: var(--text-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ms-root .topbar-actions { display: flex; align-items: center; gap: 8px; }
-.ms-root .ms-sticky { position: sticky; top: var(--ms-sticky-top, 0px); z-index: 30; background: var(--host-bg, var(--page)); margin: 0 -4px 18px; padding: 0 4px; }
-.ms-root .ms-sticky::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px; pointer-events: none; background: linear-gradient(var(--host-bg, var(--page)), transparent); opacity: 0.85; }
+.ms-root .ms-sticky { margin-bottom: 18px; }
 .ms-root .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
 .ms-root .tabs::-webkit-scrollbar { display: none; }
 .ms-root .tabs a { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; color: var(--text-2); font-weight: 500; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none; }

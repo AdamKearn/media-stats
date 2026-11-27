@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
+using MediaBrowser.Model.Drawing;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
 using MediaStats.Core.Model;
@@ -13,7 +15,7 @@ namespace MediaStats.Emby
         public MediaStatsSettings Settings { get; set; } = new MediaStatsSettings();
     }
 
-    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
+    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages, IHasThumbImage
     {
         public static readonly Guid PluginId = new Guid("871099f9-3c49-4644-ba0d-a385d8614e89");
 
@@ -35,6 +37,11 @@ namespace MediaStats.Emby
         public override Guid Id => PluginId;
 
         public override string Description => "Playback, user and library analytics dashboard for Emby.";
+
+        /// <summary>Plugin image shown in Emby's plugin list (embedded in this DLL).</summary>
+        public ImageFormat ThumbImageFormat => ImageFormat.Png;
+
+        public Stream GetThumbImage() => GetType().Assembly.GetManifestResourceStream("MediaStats.Emby.thumb.png");
 
         public IEnumerable<PluginPageInfo> GetPages()
         {

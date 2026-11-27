@@ -109,6 +109,18 @@ public class ApiAndExportTests
         Assert.Equal(400, env.Engine.Api.Handle("POST", "settings", null, "not json", true).Status);
     }
 
+    [Fact]
+    public void Dashboard_locals_do_not_shadow_helper_functions()
+    {
+        // A local "var byId = {}" once hid the byId() helper for a whole page ("byId is not a function").
+        var app = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "MediaStats.Core", "Web", "app.js"));
+        var helpers = System.Text.RegularExpressions.Regex.Matches(app, @"^  function ([A-Za-z]+)\(",System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(m => m.Groups[1].Value).ToHashSet();
+        var shadows = System.Text.RegularExpressions.Regex.Matches(app, @"\b(?:var|let|const) ([A-Za-z]+)\b")
+            .Select(m => m.Groups[1].Value).Where(helpers.Contains).Distinct().ToList();
+        Assert.Empty(shadows);
+    }
+
     [Theory]
     [InlineData("users", "csv")]
     [InlineData("history", "csv")]

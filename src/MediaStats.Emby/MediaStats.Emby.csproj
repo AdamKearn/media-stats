@@ -23,6 +23,7 @@
     <Compile Include="..\MediaStats.Core\**\*.cs" Exclude="..\MediaStats.Core\obj\**;..\MediaStats.Core\bin\**" Link="Core\%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\MediaStats.Core\Web\**\*" LogicalName="MediaStats.Web/%(RecursiveDir)%(Filename)%(Extension)" Link="Core\Web\%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="Pages\*" />
+    <EmbeddedResource Include="..\..\assets\thumb.png" LogicalName="MediaStats.Emby.thumb.png" Link="thumb.png" />
   </ItemGroup>
 
 </Project>
