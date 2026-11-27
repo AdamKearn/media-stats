@@ -30,11 +30,13 @@ namespace MediaStats.Jellyfin
             _host = host;
         }
 
+        [HttpGet("Api")]
         [HttpGet("Api/{**endpoint}")]
         [Authorize(Policy = Policies.RequiresElevation)]
         [Produces(MediaTypeNames.Application.Json)]
-        public IActionResult ApiGet([FromRoute] string endpoint) => Respond(_host.Engine.Api.Handle("GET", endpoint, QueryDictionary(), null, callerIsAdministrator: true));
+        public IActionResult ApiGet([FromRoute] string endpoint) => Respond(_host.Engine.Api.Handle("GET", endpoint ?? Request.Query["endpoint"].ToString(), QueryDictionary(), null, callerIsAdministrator: true));
 
+        [HttpPost("Api")]
         [HttpPost("Api/{**endpoint}")]
         [Authorize(Policy = Policies.RequiresElevation)]
         [Produces(MediaTypeNames.Application.Json)]
@@ -50,7 +52,7 @@ namespace MediaStats.Jellyfin
                 body = new string(buffer, 0, read);
             }
 
-            return Respond(_host.Engine.Api.Handle("POST", endpoint, QueryDictionary(), body, callerIsAdministrator: true));
+            return Respond(_host.Engine.Api.Handle("POST", endpoint ?? Request.Query["endpoint"].ToString(), QueryDictionary(), body, callerIsAdministrator: true));
         }
 
         [HttpGet("Ui/{**path}")]

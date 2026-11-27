@@ -1,3 +1,4 @@
+using Xunit;
 using MediaStats.Core.Collection;
 using MediaStats.Core.Data;
 using MediaStats.Core.Model;
@@ -34,9 +35,11 @@ public sealed class TestEnv : IDisposable
         Settings = settings ?? new MediaStatsSettings();
         Db = new StatsDatabase(Providers.Create(provider), Dir, NullLogger.Instance);
         Db.Initialise();
-        Queue = new WorkQueue(NullLogger.Instance, inline: true);
-        Tracker = new PlaybackTracker(Db, Queue, () => Settings.Normalised(), Clock, NullLogger.Instance);
+        Queue = new WorkQueue(Log, inline: true);
+        Tracker = new PlaybackTracker(Db, Queue, () => Settings.Normalised(), Clock, Log);
     }
+
+    public CapturingLogger Log { get; } = new CapturingLogger();
 
     public string Dir { get; }
 
@@ -117,7 +120,24 @@ public sealed class TestEnv : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        Assert.Empty(Log.Errors);
         try { Directory.Delete(Dir, true); } catch { /* best effort */ }
+    }
+}
+
+/// <summary>Logger that records errors so tests fail loudly instead of silently swallowing background failures.</summary>
+public sealed class CapturingLogger : MediaStats.Core.Util.IStatsLogger
+{
+    public List<string> Errors { get; } = new();
+
+    public void Debug(string message) { }
+
+    public void Info(string message) { }
+
+    public void Warn(string message) { }
+
+    public void Error(string message, Exception ex = null)
+    {
+        lock (Errors) Errors.Add(message + (ex != null ? ": " + ex : string.Empty));
     }
 }
