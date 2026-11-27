@@ -86,6 +86,7 @@ public class ApiAndExportTests
         Assert.DoesNotContain("MediaStats/Ui", app);
         Assert.DoesNotContain("location.hash", app); // the server owns URL routing
         Assert.False(File.Exists(Path.Combine(web, "index.html")));
+        Assert.DoesNotContain("[d.]+", app); // colour parsing regex must keep its \d (digit) escape
         var css = File.ReadAllText(Path.Combine(web, "app.css"));
         foreach (var line in css.Split('\n').Select(l => l.Trim()).Where(l => l.EndsWith("{") && !l.StartsWith("@") && !l.StartsWith("/*")))
         {

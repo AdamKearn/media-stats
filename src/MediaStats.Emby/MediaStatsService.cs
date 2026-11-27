@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using MediaBrowser.Controller.Net;
+using MediaBrowser.Model.Logging;
 using MediaBrowser.Model.Services;
 using MediaStats.Core.Api;
 
@@ -29,32 +31,64 @@ namespace MediaStats.Emby
         private const int MaxBodyBytes = 256 * 1024;
         private readonly IHttpResultFactory _results;
         private readonly IAuthorizationContext _auth;
+        private readonly ILogger _log;
 
-        public MediaStatsService(IHttpResultFactory results, IAuthorizationContext auth)
+        public MediaStatsService(IHttpResultFactory results, IAuthorizationContext auth, ILogManager logManager)
         {
             _results = results;
             _auth = auth;
+            _log = logManager.GetLogger("MediaStats");
         }
 
         public IRequest Request { get; set; }
 
-        public object Get(ApiGetRequest request) => Respond(Handle("GET", request.Endpoint, null));
+        public object Get(ApiGetRequest request) => Safe(() => Respond(Handle("GET", request.Endpoint, null)));
 
-        public object Post(ApiPostRequest request)
+        public async Task<object> Post(ApiPostRequest request)
         {
-            string body = null;
-            if (request.RequestStream != null)
+            try
             {
-                using (var reader = new StreamReader(request.RequestStream, Encoding.UTF8))
+                string body = null;
+                if (request.RequestStream != null)
                 {
-                    var buffer = new char[MaxBodyBytes + 1];
-                    var read = reader.ReadBlock(buffer, 0, buffer.Length);
-                    if (read > MaxBodyBytes) return Respond(ApiResponse.Error(413, "Request body too large."));
-                    body = new string(buffer, 0, read);
+                    // Must be asynchronous: Emby's HTTP stack disallows synchronous request-body reads,
+                    // and a synchronous read throws before MediaStats can produce a proper response.
+                    using (var reader = new StreamReader(request.RequestStream, Encoding.UTF8))
+                    {
+                        var buffer = new char[MaxBodyBytes + 1];
+                        var total = 0;
+                        int read;
+                        while (total < buffer.Length && (read = await reader.ReadAsync(buffer, total, buffer.Length - total).ConfigureAwait(false)) > 0) total += read;
+                        if (total > MaxBodyBytes) return Respond(ApiResponse.Error(413, "Request body too large."));
+                        body = new string(buffer, 0, total);
+                    }
                 }
-            }
 
-            return Respond(Handle("POST", request.Endpoint, body));
+                return Respond(Handle("POST", request.Endpoint, body));
+            }
+            catch (Exception ex)
+            {
+                return Failure(ex);
+            }
+        }
+
+        private object Safe(Func<object> work)
+        {
+            try
+            {
+                return work();
+            }
+            catch (Exception ex)
+            {
+                return Failure(ex);
+            }
+        }
+
+        /// <summary>Logs the failure and returns a readable JSON error instead of a bare server 500.</summary>
+        private object Failure(Exception ex)
+        {
+            _log.ErrorException("MediaStats: request failed", ex);
+            return Respond(ApiResponse.Error(500, "MediaStats request failed: " + ex.Message));
         }
 
         private ApiResponse Handle(string method, string endpoint, string body)

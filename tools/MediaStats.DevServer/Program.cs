@@ -58,7 +58,7 @@ void Serve(HttpListenerContext ctx)
     {
         var path = ctx.Request.Url!.AbsolutePath;
         ApiResponse r;
-        if (path.Equals("/web/index.html", StringComparison.OrdinalIgnoreCase) || path == "/") r = Shell(ctx.Request.QueryString["theme"] == "light");
+        if (path.Equals("/web/index.html", StringComparison.OrdinalIgnoreCase) || path == "/") r = Shell(ctx.Request.QueryString["theme"] == "light", ctx.Request.QueryString["bg"], ctx.Request.QueryString["path"], ctx.Request.QueryString["accent"], int.TryParse(ctx.Request.QueryString["scroll"], out var sc) ? sc : 0);
         else if (path.Equals("/web/configurationpage", StringComparison.OrdinalIgnoreCase)) r = ConfigurationPage(ctx.Request.QueryString["name"]);
         else if (path.Equals("/MediaStats/Api", StringComparison.OrdinalIgnoreCase))
         {
@@ -108,14 +108,18 @@ ApiResponse Poster(string path)
 }
 
 // Emulates a server web client page: themed background, a stub ApiClient and the plugin page markup.
-ApiResponse Shell(bool light)
+ApiResponse Shell(bool light, string? customBg, string? startPath, string? accent, int scroll = 0)
 {
-    var bg = light ? "#f2f2f2" : "#181818";
+    var scrollScript = scroll > 0 ? $"<script>setTimeout(function () {{ window.scrollTo(0, {scroll}); }}, 4000);</script>" : "";
+    // Like a server theme, colour primary ("submit") buttons with the accent; MediaStats reads it from there.
+    var accentCss = accent != null && System.Text.RegularExpressions.Regex.IsMatch(accent, "^#[0-9a-fA-F]{6}$") ? $"<style>.button-submit{{background:{accent}}}</style>" : "";
+    var bg = !string.IsNullOrEmpty(customBg) && System.Text.RegularExpressions.Regex.IsMatch(customBg, "^#[0-9a-fA-F]{6}$") ? customBg : light ? "#f2f2f2" : "#181818";
+    var pathScript = startPath != null && System.Text.RegularExpressions.Regex.IsMatch(startPath, "^[a-z/0-9]+$") ? $"<script>sessionStorage.setItem('mediastats.path', '{startPath}');</script>" : "";
     var fg = light ? "#202020" : "#e8e8e8";
     var html = $@"<!doctype html><html><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width, initial-scale=1""><title>Media server (emulated)</title>
 <style>body{{margin:0;background:{bg};color:{fg};font-family:'Segoe UI',Roboto,sans-serif}}.srv-head{{height:56px;display:flex;align-items:center;padding:0 24px;font-size:20px;border-bottom:1px solid rgba(128,128,128,.25)}}.content-primary{{padding:16px 24px}}</style>
 <script>window.ApiClient = {{ accessToken: function () {{ return 'dev-token'; }}, getUrl: function (p, q) {{ var s = Object.keys(q || {{}}).map(function (k) {{ return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }}).join('&'); return '/' + p + (s ? '?' + s : ''); }} }};</script>
-</head><body><div class=""srv-head"">&#8592;&nbsp; Plugins</div>{File.ReadAllText(hostPage)}</body></html>";
+{pathScript}{accentCss}{scrollScript}</head><body><div class=""srv-head skinHeader"" style=""position:sticky;top:0;background:{bg};z-index:50"">&#8592;&nbsp; Plugins</div>{File.ReadAllText(hostPage)}</body></html>";
     return new ApiResponse { Body = html, ContentType = "text/html; charset=utf-8" };
 }
 

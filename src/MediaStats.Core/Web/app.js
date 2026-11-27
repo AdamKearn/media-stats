@@ -168,7 +168,7 @@
 
   function api(endpoint, params, method, body) {
     var init = { method: method || 'GET', headers: headers(), credentials: 'same-origin' };
-    if (body !== undefined) { init.body = JSON.stringify(body); init.headers['Content-Type'] = 'application/json'; }
+    if (body !== undefined) { init.body = JSON.stringify(body); init.headers['Content-Type'] = 'text/plain; charset=utf-8'; } // plain text: the server must not pre-parse the body
     return fetch(apiUrl(endpoint, params), init).then(function (r) {
       return r.text().then(function (t) {
         var data = null;
@@ -1344,6 +1344,109 @@
     return lb != null && lb >= 140 ? 'light' : 'dark';
   }
 
+  /** First opaque background behind the dashboard, so the sticky header blends with the server page. */
+  function hostBackground(el) {
+    for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+      var c = getComputedStyle(n).backgroundColor;
+      if (luminance(c) != null) return c;
+    }
+    return null;
+  }
+
+  /**
+   * Offset for the sticky header. If the page scrolls inside its own container, stick to its top;
+   * if the document scrolls, stick just below the server's fixed top bar (.skinHeader).
+   */
+  function stickyTop(el) {
+    for (var n = el.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      var oy = getComputedStyle(n).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return 0;
+    }
+    var header = document.querySelector('.skinHeader');
+    if (!header) return 0;
+    var pos = getComputedStyle(header).position;
+    return pos === 'fixed' || pos === 'sticky' ? Math.max(0, Math.round(header.getBoundingClientRect().bottom)) : 0;
+  }
+
+  /** Normalises any CSS colour to [r, g, b, a] using the browser's own parser. */
+  function rgba(color) {
+    if (!color) return null;
+    var probe = document.createElement('span');
+    probe.style.color = color;
+    if (!probe.style.color) return null;
+    document.body.appendChild(probe);
+    var m = (getComputedStyle(probe).color || '').match(/[\d.]+/g);
+    probe.remove();
+    return m && m.length >= 3 ? [+m[0], +m[1], +m[2], m.length > 3 ? +m[3] : 1] : null;
+  }
+
+  /** A usable accent is opaque and clearly coloured (not a grey surface or text colour). */
+  function usableAccent(color) {
+    var c = rgba(color);
+    return !!c && c[3] > 0.6 && Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) > 40;
+  }
+
+  /**
+   * The server's accent colour, read from what the active theme actually renders: theme variables first,
+   * then the background of a primary ("submit") button, then the selected navigation item.
+   */
+  function hostAccent() {
+    var rootStyle = getComputedStyle(document.documentElement);
+    var vars = ['--theme-primary-color', '--theme-accent-color', '--primary-color', '--accent-color'];
+    for (var i = 0; i < vars.length; i++) {
+      var v = rootStyle.getPropertyValue(vars[i]).trim();
+      if (usableAccent(v)) return v;
+    }
+    var btn = document.createElement('button');
+    btn.className = 'raised button-submit block emby-button';
+    btn.type = 'button';
+    btn.textContent = 'x';
+    btn.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden';
+    (state.rootEl && state.rootEl.parentElement || document.body).appendChild(btn);
+    var bg = getComputedStyle(btn).backgroundColor;
+    btn.remove();
+    if (usableAccent(bg)) return bg;
+    var sel = document.querySelector('.navMenuOption-selected, .sidebarLink.selected, .emby-tab-button-active');
+    if (sel) {
+      var cs = getComputedStyle(sel);
+      if (usableAccent(cs.backgroundColor)) return cs.backgroundColor;
+      if (usableAccent(cs.color)) return cs.color;
+    }
+    return null;
+  }
+
+  /** Applies the server's background and accent to the dashboard and its overlay layer. */
+  function applyHostStyle() {
+    var r = state.rootEl;
+    if (!r) return;
+    var accent = hostAccent();
+    var c = accent ? rgba(accent) : null;
+    var onAccent = c && (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) > 165 ? '#111' : '#fff';
+    [r, document.getElementById('ms-layer')].forEach(function (el) {
+      if (!el) return;
+      if (accent) {
+        el.style.setProperty('--accent', accent);
+        el.style.setProperty('--accent-soft', 'color-mix(in srgb, ' + accent + ' 16%, transparent)');
+        el.style.setProperty('--on-accent', onAccent);
+      } else {
+        ['--accent', '--accent-soft', '--on-accent'].forEach(function (p) { el.style.removeProperty(p); });
+      }
+    });
+  }
+
+  function layoutSticky() {
+    var r = state.rootEl;
+    if (!r) return;
+    r.style.setProperty('--ms-sticky-top', stickyTop(r) + 'px');
+    var bg = hostBackground(r.parentElement);
+    var layer = document.getElementById('ms-layer');
+    [r, layer].forEach(function (el) {
+      if (!el) return;
+      if (bg) { el.style.setProperty('--host-bg', bg); el.setAttribute('data-host-bg', ''); } else { el.removeAttribute('data-host-bg'); }
+    });
+  }
+  window.addEventListener('resize', layoutSticky);
+
   /** Overlays (drawer, tooltip, toast) live in one body-level layer so page transforms cannot clip them. */
   function ensureLayer(theme) {
     var layer = document.getElementById('ms-layer');
@@ -1361,9 +1464,9 @@
   }
 
   var SHELL =
-    '<div class="ms-head"><div class="ms-title"><span class="brand-mark" aria-hidden="true">' + icon('chart') + '</span><div style="min-width:0"><h1 id="pageTitle">Overview</h1><div class="subtitle" id="pageSubtitle"></div></div></div>' +
+    '<div class="ms-sticky" id="msSticky"><div class="ms-head"><div class="ms-title"><span class="brand-mark" aria-hidden="true">' + icon('chart') + '</span><div style="min-width:0"><h1 id="pageTitle">Overview</h1><div class="subtitle" id="pageSubtitle"></div></div></div>' +
     '<div class="topbar-actions"><span class="live-pill" id="livePill"></span><div class="range" id="rangeControl"></div><button class="icon-btn" id="refreshBtn" title="Refresh" aria-label="Refresh">' + icon('refresh') + '</button></div></div>' +
-    '<nav class="tabs" id="nav" aria-label="MediaStats sections"></nav><div class="notice-area" id="notices"></div><div class="content" id="content" tabindex="-1"></div><div class="ms-foot" id="msFoot"></div>';
+    '<nav class="tabs" id="nav" aria-label="MediaStats sections"></nav></div><div class="notice-area" id="notices"></div><div class="content" id="content" tabindex="-1"></div><div class="ms-foot" id="msFoot"></div>';
 
   /**
    * Renders the dashboard into `container` (an element of the server's plugin page). Safe to call
@@ -1388,6 +1491,9 @@
     root.setAttribute('data-theme', theme);
     ensureLayer(theme);
     state.rootEl = root;
+    layoutSticky();
+    applyHostStyle();
+    setTimeout(function () { layoutSticky(); applyHostStyle(); }, 300); // after the server finishes its page transition
     if (!state.path) { try { state.path = sessionStorage.getItem('mediastats.path') || 'overview'; } catch (e) { state.path = 'overview'; } }
     state.range = state.range || loadRange();
     renderRangeControl();

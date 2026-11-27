@@ -52,6 +52,23 @@
   --q0: #eef1f5; --q1: #cce3fd; --q2: #9dc8f7; --q3: #519ced; --q4: #2370cd; --q5: #0f4a96;
 }
 
+/* Surfaces derived from the server page background (--host-bg, measured at mount) so the dashboard
+   matches any server theme, including coloured ones. Fallbacks above apply if it cannot be measured. */
+.ms-root[data-host-bg] {
+  --page: var(--host-bg);
+  --surface: color-mix(in srgb, var(--host-bg) 94%, #fff 6%);
+  --surface-2: color-mix(in srgb, var(--host-bg) 89%, #fff 11%);
+  --surface-3: color-mix(in srgb, var(--host-bg) 83%, #fff 17%);
+  --field: color-mix(in srgb, var(--host-bg) 86%, #fff 14%);
+  --q0: color-mix(in srgb, var(--host-bg) 88%, #fff 12%);
+}
+.ms-root[data-host-bg][data-theme="light"] {
+  --surface: color-mix(in srgb, var(--host-bg) 25%, #fff 75%);
+  --surface-2: color-mix(in srgb, var(--host-bg) 96%, #000 4%);
+  --surface-3: color-mix(in srgb, var(--host-bg) 91%, #000 9%);
+  --field: color-mix(in srgb, var(--host-bg) 20%, #fff 80%);
+  --q0: color-mix(in srgb, var(--host-bg) 93%, #000 7%);
+}
 .ms-root *, .ms-root { box-sizing: border-box; }
 .ms-root [hidden], .ms-root[hidden] { display: none !important; }
 .ms-root {
@@ -76,12 +93,14 @@
 .ms-root { display: block; width: 100%; max-width: 1600px; margin: 0 auto; padding: 8px 0 48px; }
 .ms-root .ms-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 4px 0 14px; }
 .ms-root .ms-title { min-width: 0; flex: 1; display: flex; align-items: center; gap: 12px; }
-.ms-root .brand-mark { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, #338ced 0%, #6a4ce2 100%); display: grid; place-items: center; color: #fff; flex: none; }
+.ms-root .brand-mark { width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: var(--on-accent, #fff); display: grid; place-items: center; flex: none; }
 .ms-root .brand-mark svg { width: 17px; height: 17px; stroke-width: 2.4; }
 .ms-root .ms-title h1 { font-size: 20px; }
 .ms-root .subtitle { color: var(--text-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ms-root .topbar-actions { display: flex; align-items: center; gap: 8px; }
-.ms-root .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; margin-bottom: 18px; }
+.ms-root .ms-sticky { position: sticky; top: var(--ms-sticky-top, 0px); z-index: 30; background: var(--host-bg, var(--page)); margin: 0 -4px 18px; padding: 0 4px; }
+.ms-root .ms-sticky::after { content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px; pointer-events: none; background: linear-gradient(var(--host-bg, var(--page)), transparent); opacity: 0.85; }
+.ms-root .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
 .ms-root .tabs::-webkit-scrollbar { display: none; }
 .ms-root .tabs a { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; color: var(--text-2); font-weight: 500; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none; }
 .ms-root .tabs a:hover { color: var(--text); text-decoration: none; }
@@ -108,7 +127,7 @@
   border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-weight: 500; white-space: nowrap;
 }
 .ms-root .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
-.ms-root .btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+.ms-root .btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent, #fff); }
 .ms-root .btn.primary:hover { filter: brightness(1.08); }
 .ms-root .btn.danger { color: var(--bad); }
 .ms-root .btn.danger.solid { background: var(--bad); color: #fff; border-color: transparent; }
@@ -119,7 +138,7 @@
 .ms-root .seg button:hover { color: var(--text); }
 .ms-root .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border-strong), 0 1px 2px rgba(0, 0, 0, 0.2); }
 .ms-root select, .ms-root input[type="text"], .ms-root input[type="number"], .ms-root input[type="date"], .ms-root input[type="search"] {
-  height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: var(--text); min-width: 0;
+  height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--field, var(--surface-2)); color: var(--text); min-width: 0; box-shadow: none;
 }
 .ms-root select:focus, .ms-root input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .ms-root label.check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }

@@ -4,7 +4,7 @@ Analytics and statistics for **Jellyfin** and **Emby** media servers: a dashboar
 
 MediaStats records every playback session itself (it does not rely on the server's own history), indexes your library, takes daily library snapshots, and presents the results in an administrator-only dashboard inside the server's web UI.
 
-It is a single, self-contained plugin. There is no separate website, service or port: the dashboard is rendered directly inside the Emby/Jellyfin dashboard page, follows the server's light/dark theme and uses your existing administrator session.
+It is a single, self-contained plugin. There is no separate website, service or port: the dashboard is rendered directly inside the Emby/Jellyfin dashboard page, adopts the active server theme (background, light/dark and accent colour) and uses your existing administrator session.
 
 ---
 
@@ -105,7 +105,7 @@ After the first start, MediaStats indexes the library (scheduled task *MediaStat
 
 ### Upgrading
 
-Replace the plugin files with the new version and restart. The database and settings live outside the plugin files and are kept. Database schema changes are applied automatically by forward-only migrations.
+Replace the plugin files with the new version and restart. The database and settings live outside the plugin files and are kept. After restarting, hard-refresh the server dashboard in your browser (**Ctrl+F5**) — the web client caches plugin pages. Database schema changes are applied automatically by forward-only migrations.
 
 ## Using the dashboard
 
@@ -219,6 +219,7 @@ Please report results from real servers. These items are the first to check if s
 
 ## Troubleshooting
 
+- **Dashboard looks outdated or broken after an update.** Hard-refresh the browser (**Ctrl+F5**); the server web client caches plugin pages.
 - **MediaStats is not in the menu.** Check the server log for `MediaStats`. On Jellyfin, check that `meta.json` is in the plugin folder and that `targetAbi` matches your server version.
 - **"Administrator access required".** Sign in to the server as an administrator and open MediaStats from the dashboard.
 - **"MediaStats failed to load".** The plugin page could not fetch its script files through the server's `configurationpage` endpoint. Check the server log, and make sure the plugin DLL is the same version on disk as the one the server loaded (restart after updating).
