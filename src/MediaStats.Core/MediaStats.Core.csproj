@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Shared analytics engine. Targets netstandard2.0 so it can be consumed by both
+    Emby (netstandard2.0 plugins) and Jellyfin (net9/net10 plugins).
+    Deliberately has NO third-party runtime dependencies: plugin hosts load
+    their own copies of common libraries and mismatches are the most common
+    cause of plugin load failures.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>MediaStats.Core</RootNamespace>
+    <AssemblyName>MediaStats.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Web\**\*" LogicalName="MediaStats.Web/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MediaStats.Tests" />
+  </ItemGroup>
+
+</Project>

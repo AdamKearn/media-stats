@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>MediaStats.Emby</RootNamespace>
+    <AssemblyName>MediaStats.Emby</AssemblyName>
+    <EmbyVersion>4.9.1.90</EmbyVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Provided by the Emby server at runtime: compile-only references. -->
+    <PackageReference Include="MediaBrowser.Server.Core" Version="$(EmbyVersion)" ExcludeAssets="runtime" />
+    <PackageReference Include="MediaBrowser.Common" Version="$(EmbyVersion)" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <!--
+    Emby loads plugins most reliably as a single assembly, so the shared core
+    is compiled directly into MediaStats.Emby.dll instead of shipping a second DLL.
+  -->
+  <ItemGroup>
+    <Compile Include="..\MediaStats.Core\**\*.cs" Exclude="..\MediaStats.Core\obj\**;..\MediaStats.Core\bin\**" Link="Core\%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\MediaStats.Core\Web\**\*" LogicalName="MediaStats.Web/%(RecursiveDir)%(Filename)%(Extension)" Link="Core\Web\%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Pages\*" />
+  </ItemGroup>
+
+</Project>

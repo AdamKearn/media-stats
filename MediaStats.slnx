@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MediaStats.Core/MediaStats.Core.csproj" />
+    <Project Path="src/MediaStats.Emby/MediaStats.Emby.csproj" />
+    <Project Path="src/MediaStats.Jellyfin/MediaStats.Jellyfin.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MediaStats.Tests/MediaStats.Tests.csproj" />
+  </Folder>
+</Solution>

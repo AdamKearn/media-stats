@@ -1,0 +1,36 @@
+# Build output
+bin/
+obj/
+artifacts/
+dist/
+*.nupkg
+
+# IDE
+.vs/
+.idea/
+*.user
+*.suo
+*.swp
+
+# Test output
+TestResults/
+coverage*/
+
+# Databases and local data (never commit collected statistics)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Exports
+*.csv
+!tests/**/fixtures/*.csv
+
+# Node (UI tooling, if used)
+node_modules/
+
+# Secrets
+.env
+*.pfx
+*.snk
