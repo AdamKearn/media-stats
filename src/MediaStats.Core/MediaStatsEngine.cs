@@ -91,7 +91,7 @@ namespace MediaStats.Core
         {
             if (Interlocked.Exchange(ref _started, 1) == 1) return;
             StartedAtUtc = Clock.UtcNow;
-            Database.Initialise();
+            Database.Initialise(Clock.UtcNow);
             _log.Info("MediaStats " + Version + " started on " + Adapter.PlatformName + " using " + Database.ProviderName + " at " + Database.FilePath);
             Tracker.RecoverOnStartup();
             _timer = new Timer(_ => SafeTick(), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));

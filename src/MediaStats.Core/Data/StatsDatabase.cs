@@ -36,7 +36,9 @@ namespace MediaStats.Core.Data
 
         public int SchemaVersion { get; private set; }
 
-        public void Initialise()
+        public void Initialise() => Initialise(DateTime.UtcNow);
+
+        public void Initialise(DateTime nowUtc)
         {
             using (var c = OpenRaw())
             {
@@ -56,7 +58,7 @@ namespace MediaStats.Core.Data
                 SchemaVersion = (int)c.ScalarLong("PRAGMA user_version;");
                 if (string.IsNullOrEmpty(GetMeta(c, "collection_started_at")))
                 {
-                    SetMeta(c, "collection_started_at", Time.ToUnixSeconds(DateTime.UtcNow).ToString(CultureInfo.InvariantCulture));
+                    SetMeta(c, "collection_started_at", Time.ToUnixSeconds(nowUtc).ToString(CultureInfo.InvariantCulture));
                 }
             }
 
