@@ -701,9 +701,10 @@
       '<div class="meta"><span class="badge ' + (method === 'Transcode' ? 'transcode' : 'direct') + '"><i style="background:' + (METHOD_COLORS[method] || 'var(--prev)') + '"></i>' + esc(METHOD_LABELS[method] || method) + '</span>' +
       (s.isPaused ? '<span class="badge">' + icon('pause', 'sm') + 'Paused</span>' : '') +
       (s.sourceHeight ? '<span class="badge">' + esc(s.sourceHeight >= 1800 ? '4K' : s.sourceHeight + 'p') + (s.videoRange && s.videoRange !== 'SDR' ? ' ' + esc(s.videoRange) : '') + '</span>' : '') +
-      (tcText ? '<span class="badge">' + esc(tcText) + '</span>' : '') + '</div>' +
-      '<div class="progress"><i style="width:' + pct.toFixed(1) + '%"></i></div><div class="progress-label"><span>' + fmtTicks(s.positionTicks) + ' / ' + fmtTicks(s.runtimeTicks) + '</span><span>' + (s.startedAt ? 'Started ' + fmtTime(s.startedAt) : '') + '</span></div>' +
-      '</div></div>';
+      (tcText ? '<span class="badge">' + esc(tcText) + '</span>' : '') + '</div></div>' +
+      // Full card width, below the poster and details.
+      '<div class="live-progress"><div class="progress"><i style="width:' + pct.toFixed(1) + '%"></i></div><div class="progress-label"><span>' + fmtTicks(s.positionTicks) + ' / ' + fmtTicks(s.runtimeTicks) + '</span><span>' + (s.startedAt ? 'Started ' + fmtTime(s.startedAt) : '') + '</span></div></div>' +
+      '</div>';
   }
   function updateFoot(n) {
     var pill = byId('livePill');
@@ -1391,7 +1392,7 @@
     if (!el || !btn) return;
     if (s && s.running) {
       var pct = s.progress == null ? null : Math.max(2, Math.min(100, Math.round(s.progress * 100)));
-      el.innerHTML = '<div class="progress' + (pct == null ? ' indet' : '') + '" role="progressbar" aria-label="' + esc(t.label) + '"' + (pct == null ? '' : ' aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"') + '><i' + (pct == null ? '' : ' style="width:' + pct + '%"') + '></i></div>' +
+      el.innerHTML = '<div class="task-bar' + (pct == null ? ' indet' : '') + '" role="progressbar" aria-label="' + esc(t.label) + '"' + (pct == null ? '' : ' aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"') + '><i' + (pct == null ? '' : ' style="width:' + pct + '%"') + '></i></div>' +
         '<div class="task-line">' + esc(s.step || 'Working') + (pct == null ? '…' : ' · ' + pct + '%') + '</div>';
       btn.disabled = true;
       btn.textContent = 'Running…';
