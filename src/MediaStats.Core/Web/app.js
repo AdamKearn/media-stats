@@ -1022,10 +1022,11 @@
   // ---------------------------------------------------------------- Missing
   function pageMissing(root, args, alive) {
     var tab = args[0] === 'movies' ? 'movies' : 'tv';
+    missFilter = '';
     root.innerHTML = '<div>' + seg('missTabs', [['tv', 'TV shows'], ['movies', 'Movie collections']], tab) + '</div><div id="missBody" style="display:flex;flex-direction:column;gap:18px"></div>';
     onSeg('missTabs', function (v) { navigate('missing/' + v); });
     byId('rangeControl').style.visibility = 'hidden';
-    subtitle(tab === 'movies' ? 'Movies you do not have from collections you have started' : 'Aired episodes your server lists but has no file for');
+    subtitle(tab === 'movies' ? 'Movies you do not have from collections you have started' : 'Aired episodes you do not have');
     (tab === 'movies' ? missingMovies : missingTv)(byId('missBody'), alive);
   }
 
@@ -1035,14 +1036,16 @@
   function missingTv(body, alive) {
     var specials = lsGet('missing.specials') === '1';
     var id = nid();
-    body.innerHTML = '<div id="' + id + '">' + skeleton(320) + '</div>';
+    slot(body, id);
     load(alive, api('missing/tv', { specials: specials ? '1' : '0' }), function (d) {
       var t = d.totals, rows = d.series;
       var notes = '';
-      if (!d.indexed) notes += scanNotice(d.data);
-      if (!d.serverTracksMissing) {
-        notes += '<div class="notice">' + icon('info', 'sm') + '<div>Your server has not listed any missing episodes. ' + esc(state.status && state.status.platform === 'Jellyfin' ? 'Jellyfin' : 'Emby') +
-          ' lists them from its TV metadata (TheTVDB / TMDb) when series metadata is refreshed, so refreshing a series’ metadata fills them in.</div></div>';
+      if (d.source === 'tmdb') {
+        notes += tmdbNotes(d, 'series');
+        if (d.unmatched) notes += '<div class="notice">' + icon('info', 'sm') + '<div>' + fmtNum(d.unmatched) + ' of ' + fmtNum(d.seriesTotal) + ' series could not be matched on TMDb (no TMDb, TVDB or IMDb id in their metadata) and are not checked.</div></div>';
+      } else {
+        if (!d.indexed) notes += scanNotice(d.data);
+        notes += '<div class="notice">' + icon('info', 'sm') + '<div>Without a TMDb key this only shows the missing episodes your server keeps itself, and recent Emby versions keep only upcoming ones. Add a free TMDb API key in <a href="#" data-go="settings">Settings → Missing content</a> to compare every series against TMDb.</div></div>';
       }
       fill(id, notes + '<div class="grid g-kpi"' + (notes ? ' style="margin-top:14px"' : '') + '>' +
         kpi('Series with gaps', 'tv', fmtNum(t.series), '') +
@@ -1051,13 +1054,17 @@
         kpi('Not aired yet', 'calendar', fmtNum(t.upcoming), '<span>Not counted as missing</span>') + '</div>' +
         '<div style="margin-top:16px">' + card({
           title: 'Series with missing episodes', hint: 'Click a season to see its episodes',
-          tools: '<input type="search" id="missQ" placeholder="Filter series" aria-label="Filter series" style="width:180px"><label class="muted small" style="display:flex;gap:8px;align-items:center">Specials <span class="switch"><input type="checkbox" id="missSpecials"' + (specials ? ' checked' : '') + ' aria-label="Include specials"><span></span></span></label>',
+          tools: '<input type="search" id="missQ" placeholder="Filter series" aria-label="Filter series" style="width:180px" value="' + esc(missFilter) + '"><label class="muted small" style="display:flex;gap:8px;align-items:center">Specials <span class="switch"><input type="checkbox" id="missSpecials"' + (specials ? ' checked' : '') + ' aria-label="Include specials"><span></span></span></label>' + (d.source === 'tmdb' ? recheckButton(d) : ''),
           bodyId: id + 'l', body: ' ',
         }) + '</div>');
       var list = byId(id + 'l');
       var draw = function (q) {
         var shown = rows.filter(function (s) { return matches(s.name, q); });
-        if (!rows.length) { list.innerHTML = empty('Nothing missing', d.serverTracksMissing ? 'Every aired episode your server knows about is in your library.' : 'No missing-episode information from the server yet.', 'check'); return; }
+        if (!rows.length) {
+          list.innerHTML = d.refreshing || d.pending ? empty('Still checking', 'Series with gaps appear here as they are checked on TMDb.', 'refresh')
+            : empty('Nothing missing', d.source === 'tmdb' ? 'Every aired episode TMDb lists for your series is in your library.' : 'Your server has not listed any aired episodes as missing.', 'check');
+          return;
+        }
         if (!shown.length) { list.innerHTML = empty('No matches', 'No series match that filter.', 'search'); return; }
         list.innerHTML = '<div class="miss-list">' + shown.map(function (s) {
           var idx = rows.indexOf(s);
@@ -1069,9 +1076,10 @@
             }).join('') + '</div></div></div>';
         }).join('') + '</div>';
       };
-      draw('');
-      byId('missQ').addEventListener('input', function (e) { draw(e.target.value.trim().toLowerCase()); });
+      draw(missFilter.toLowerCase());
+      byId('missQ').addEventListener('input', function (e) { missFilter = e.target.value.trim(); draw(missFilter.toLowerCase()); });
       byId('missSpecials').addEventListener('change', function (e) { lsSet('missing.specials', e.target.checked ? '1' : '0'); missingTv(body, alive); });
+      bindRecheck(d, function () { missingTv(body, alive); });
       list.addEventListener('click', function (e) {
         var b = e.target.closest('button.season');
         if (!b) return;
@@ -1088,34 +1096,55 @@
 
   function tmdbPoster(p) { return p ? 'https://image.tmdb.org/t/p/w185' + p : null; }
 
+  var missFilter = '';
+  /** Re-uses the current content while polling so updates do not flash a loading skeleton. */
+  function slot(body, id) {
+    var keep = body.firstElementChild;
+    if (keep) keep.id = id; else body.innerHTML = '<div id="' + id + '">' + skeleton(320) + '</div>';
+  }
+  /** Progress / error notices for the background TMDb check, shared by both Missing views. */
+  function tmdbNotes(d, what) {
+    var html = '';
+    if (d.refreshing) html += '<div class="notice">' + icon('refresh', 'sm') + '<div>Checking your library on TMDb… ' + fmtNum(d.progress.done) + ' of ' + fmtNum(d.progress.total) + ' lookups. The first check takes a few minutes; this page updates by itself.</div></div>';
+    else if (d.pending && !d.error) html += '<div class="notice">' + icon('refresh', 'sm') + '<div>' + fmtNum(d.pending) + ' ' + what + ' still to check on TMDb.</div></div>';
+    if (d.error) html += '<div class="notice warn">' + icon('alert', 'sm') + '<div>' + esc(d.error) + '</div></div>';
+    return html;
+  }
+  function recheckButton(d) { return '<button class="btn sm" id="missRefresh"' + (d.refreshing ? ' disabled' : '') + ' title="Fetch everything from TMDb again">' + icon('refresh', 'sm') + 'Re-check</button>'; }
+  function bindRecheck(d, reload) {
+    var b = byId('missRefresh');
+    if (b) b.addEventListener('click', function () {
+      b.disabled = true;
+      api('missing/refresh', null, 'POST', {}).then(function () { toast('Re-checking your library on TMDb'); reload(); }).catch(function (e) { toast(e.message, true); b.disabled = false; });
+    });
+    if (d.refreshing) pageTimers.push(setTimeout(reload, 3000));
+  }
+
   function missingMovies(body, alive) {
     var id = nid();
-    body.innerHTML = '<div id="' + id + '">' + skeleton(320) + '</div>';
+    slot(body, id);
     load(alive, api('missing/movies'), function (d) {
       if (!d.configured) {
-        fill(id, '<div class="notice">' + icon('info', 'sm') + '<div>Your server only knows about the movies you own, so MediaStats asks <b>TMDb</b> which other films are in each collection. Add a free TMDb API key in <a href="#" data-go="settings">Settings → Missing content</a> to turn this on. ' +
-          (d.collectionsDetected ? fmtNum(d.moviesWithCollection) + ' of your movies belong to ' + fmtNum(d.collectionsDetected) + ' TMDb collections.' : 'None of your movies have TMDb collection information yet.') + '</div></div>');
+        fill(id, '<div class="notice">' + icon('info', 'sm') + '<div>Your server only knows about the movies you own, so MediaStats asks <b>TMDb</b> which other films are in each collection. Add a free TMDb API key in <a href="#" data-go="settings">Settings → Missing content</a> to turn this on.</div></div>');
         return;
       }
-      var notes = '';
-      if (d.refreshing) notes += '<div class="notice">' + icon('refresh', 'sm') + '<div>Checking your collections on TMDb… ' + fmtNum(d.progress.done) + ' of ' + fmtNum(d.progress.total) + '. This page updates by itself.</div></div>';
-      if (d.error) notes += '<div class="notice warn">' + icon('alert', 'sm') + '<div>' + esc(d.error) + '</div></div>';
-      if (!d.collectionsDetected) notes += '<div class="notice">' + icon('info', 'sm') + '<div>None of your movies have TMDb collection information. Collections come from your server’s TMDb movie metadata.</div></div>';
+      var notes = tmdbNotes(d, 'movies or collections');
+      if (d.unmatched) notes += '<div class="notice">' + icon('info', 'sm') + '<div>' + fmtNum(d.unmatched) + ' of ' + fmtNum(d.movies) + ' movies could not be matched on TMDb (no TMDb or IMDb id in their metadata) and are not checked.</div></div>';
       var rows = d.collections;
       fill(id, notes + '<div class="grid g-kpi"' + (notes ? ' style="margin-top:14px"' : '') + '>' +
-        kpi('Collections', 'library', fmtNum(d.collectionsChecked), d.collectionsDetected > d.collectionsChecked ? '<span>' + fmtNum(d.collectionsDetected - d.collectionsChecked) + ' still to check</span>' : '') +
+        kpi('Collections', 'library', fmtNum(d.collectionsChecked), '<span>' + fmtNum(d.moviesWithCollection) + ' of your movies are in one</span>') +
         kpi('Complete', 'check', fmtNum(d.complete), '') +
         kpi('Incomplete', 'missing', fmtNum(rows.length), '') +
         kpi('Missing movies', 'film', fmtNum(d.missingMovies), '<span>Released films only</span>') + '</div>' +
         '<div style="margin-top:16px">' + card({
           title: 'Incomplete collections', hint: d.lastRefreshAt ? 'Collection data from TMDb, checked ' + esc(fmtRel(d.lastRefreshAt)) : 'Collection data from TMDb',
-          tools: '<input type="search" id="missQ" placeholder="Filter collections" aria-label="Filter collections" style="width:180px"><button class="btn sm" id="missRefresh"' + (d.refreshing ? ' disabled' : '') + '>' + icon('refresh', 'sm') + 'Re-check</button>',
+          tools: '<input type="search" id="missQ" placeholder="Filter collections" aria-label="Filter collections" style="width:180px" value="' + esc(missFilter) + '">' + recheckButton(d),
           bodyId: id + 'l', body: ' ',
         }) + '</div>');
       var list = byId(id + 'l');
       var draw = function (q) {
         var shown = rows.filter(function (c) { return matches(c.name, q) || c.missing.some(function (m) { return matches(m.title, q); }); });
-        if (!rows.length) { list.innerHTML = empty(d.refreshing ? 'Still checking' : 'Nothing missing', d.refreshing ? 'Incomplete collections appear here as they are checked.' : 'You have every released film in the collections you have started.', d.refreshing ? 'refresh' : 'check'); return; }
+        if (!rows.length) { list.innerHTML = d.refreshing || d.pending ? empty('Still checking', 'Incomplete collections appear here as they are checked.', 'refresh') : empty('Nothing missing', 'You have every released film in the collections you have started.', 'check'); return; }
         if (!shown.length) { list.innerHTML = empty('No matches', 'No collections match that filter.', 'search'); return; }
         list.innerHTML = '<div class="miss-list">' + shown.map(function (c) {
           return '<div class="miss-coll"><div class="t">' + esc(c.name) + '</div><div class="s">You have ' + fmtNum(c.owned) + ' of ' + fmtNum(c.released) + ' released' + (c.upcoming ? ' · ' + fmtNum(c.upcoming) + ' upcoming' : '') +
@@ -1128,15 +1157,9 @@
             }).join('') + '</div></div>';
         }).join('') + '</div>';
       };
-      draw('');
-      byId('missQ').addEventListener('input', function (e) { draw(e.target.value.trim().toLowerCase()); });
-      byId('missRefresh').addEventListener('click', function () {
-        api('missing/refresh', null, 'POST', {}).then(function () { toast('Re-checking collections on TMDb'); missingMovies(body, alive); }).catch(function (e) { toast(e.message, true); });
-      });
-      if (d.refreshing) {
-        var timer = setTimeout(function () { if (alive()) missingMovies(body, alive); }, 3000);
-        pageTimers.push(timer);
-      }
+      draw(missFilter.toLowerCase());
+      byId('missQ').addEventListener('input', function (e) { missFilter = e.target.value.trim(); draw(missFilter.toLowerCase()); });
+      bindRecheck(d, function () { missingMovies(body, alive); });
     }, id);
   }
 
@@ -1653,5 +1676,5 @@
     navigate(a.getAttribute('data-go'));
   });
 
-  window.MediaStatsApp = { mount: mount, unmount: unmount, version: '1.0.0' };
+  window.MediaStatsApp = { mount: mount, unmount: unmount, version: null };
 })();

@@ -7,7 +7,7 @@ define([], function () {
 
     function fetchText(name) {
         var token = window.ApiClient && ApiClient.accessToken ? ApiClient.accessToken() : null;
-        var opts = { credentials: 'same-origin', headers: token ? { 'X-Emby-Token': token } : {} };
+        var opts = { credentials: 'same-origin', cache: 'no-store', headers: token ? { 'X-Emby-Token': token } : {} };
         var urls = ['configurationpage?name=' + name + '&v=' + VERSION];
         if (window.ApiClient && ApiClient.getUrl) urls.push(ApiClient.getUrl('web/ConfigurationPage', { name: name, v: VERSION }));
         function attempt(i) {

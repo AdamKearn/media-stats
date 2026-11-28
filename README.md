@@ -56,8 +56,11 @@ It is a single, self-contained plugin. There is no separate website, service or 
 - Rank movies, TV shows, episodes, genres, actors, directors or music by plays, watch time, unique viewers, completion rate, most rewatched or most abandoned, for the selected period or all time. A title watched 100 times by one person is shown separately from one watched once by 100 people.
 
 **Missing**
-- **TV shows:** every series with aired episodes you don't have, summarised per season ("Season 3 · all 10", "Season 1 · 2 of 12"). Click a season to see the individual episodes with their air dates. Unaired episodes are not counted, specials are optional, and the series filter narrows the list. This uses the missing (virtual) episodes your server already lists from its TV metadata, so no extra setup is needed. If nothing shows up, refresh the series' metadata in the server.
-- **Movie collections:** the released films you don't own from each collection you have at least one film from (for example, the 2 parts of a trilogy you're missing), with posters and links to TMDb. Your server only stores the movies you own, so this needs a free **TMDb API key** in Settings → Missing content. Without a key MediaStats never contacts TMDb. With one, it requests one listing per collection, caches it for 7 days, and only sends the collection id and your key.
+- **TV shows:** every series with aired episodes you don't have, summarised per season ("Season 3 · all 10", "Season 1 · 2 of 12"). Click a season to see the individual episodes with their air dates. Unaired episodes are not counted, specials are optional, multi-episode files (S01E01-E02) count for every episode they hold, and the series filter narrows the list.
+- **Movie collections:** the released films you don't own from each collection you have at least one film from (for example, the 2 parts of a trilogy you're missing), with posters and links to TMDb.
+- Both use a free **TMDb API key** (Settings → Missing content). Your server only stores what you own; recent Emby versions don't keep records of missing past episodes or collection membership. Each series and movie is matched to TMDb by its TMDb, IMDb or TVDB id, then compared against TMDb's season and collection listings.
+- **Requests:** the first check runs in the background and takes a few minutes on a large library. The results are cached (shows, seasons and collections for 7 days, movie details for 30, id lookups for 90), so later visits make few requests. Only those ids and your key are sent to TMDb, and without a key MediaStats never contacts it.
+- **Without a key** the TV view falls back to the missing episodes the server lists itself, which is often only upcoming ones.
 
 **Activity feed**
 - Playback started / completed / stopped, items added to the library and users becoming active, filterable by user, activity type, media type and date range. Each entry opens its full detail.
@@ -240,8 +243,8 @@ Please report results from real servers. These items are the first to check if s
 - Operating system is not reported: neither server exposes it reliably for playback sessions. Device name and client are reported instead.
 - "Browser vs app" is inferred from the client name (for example "Jellyfin Web").
 - Watch time is counted on the day a session started.
-- Collections and franchises are not part of the playback statistics (genres, actors and directors are). Missing collection movies rely on the TMDb collection id the server assigned to each movie, so movies without TMDb metadata are not checked.
-- Missing TV episodes are only as complete as the server's TV metadata. A series whose metadata has never been refreshed, or that comes from a provider without episode listings, shows no gaps.
+- Collections and franchises are not part of the playback statistics (genres, actors and directors are). Movies and series with no TMDb, IMDb or TVDB id in their metadata can't be matched on TMDb, so the Missing page doesn't check them; it shows how many were skipped.
+- The Missing view uses TMDb's episode numbering. Shows that your server numbers differently (TVDB "absolute" or DVD order, some anime) can show false gaps.
 - Episode cast is attributed to the series, which is how both servers model regular cast.
 - Changing the database directory requires a restart and does not move existing data.
 

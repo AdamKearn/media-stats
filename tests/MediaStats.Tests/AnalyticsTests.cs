@@ -37,6 +37,10 @@ public sealed class FakeAdapter : IMediaServerAdapter
 
     public IReadOnlyList<CollectionMovieInfo> GetCollectionMovies(CancellationToken ct) => CollectionMovies;
 
+    public List<SeriesInfo> Series { get; } = new();
+
+    public IReadOnlyList<SeriesInfo> GetSeries(CancellationToken ct) => Series;
+
     public IEnumerable<MediaItemInfo> EnumerateLibrary(CancellationToken ct) => Items.Select(i => (MediaItemInfo)typeof(MediaItemInfo).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(i, null)!);
 }
 

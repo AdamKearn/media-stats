@@ -296,6 +296,37 @@ namespace MediaStats.Core.Model
 
         public string TmdbId { get; set; }
 
+        public string ImdbId { get; set; }
+
+        /// <summary>Set only when the server stores it (Jellyfin does; Emby 4.10 does not).</summary>
         public string TmdbCollectionId { get; set; }
+    }
+
+    /// <summary>An owned series, its external ids and the episodes that have files.</summary>
+    public sealed class SeriesInfo
+    {
+        public string Id { get; set; }
+
+        public string Name { get; set; }
+
+        public string LibraryId { get; set; }
+
+        public string TmdbId { get; set; }
+
+        public string TvdbId { get; set; }
+
+        public string ImdbId { get; set; }
+
+        public List<OwnedEpisode> Episodes { get; set; } = new List<OwnedEpisode>();
+    }
+
+    public sealed class OwnedEpisode
+    {
+        public int Season { get; set; }
+
+        public int Episode { get; set; }
+
+        /// <summary>Last episode number for multi-episode files (S01E01-E02), otherwise null.</summary>
+        public int? EpisodeEnd { get; set; }
     }
 }

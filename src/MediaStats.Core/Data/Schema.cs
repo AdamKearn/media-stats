@@ -207,6 +207,17 @@ CREATE TABLE IF NOT EXISTS tmdb_collections (
     fetched_at    INTEGER NOT NULL
 );
 ",
+            // ---------------------------------------------------------------- v3
+            @"
+-- General TMDb response cache keyed by request path (movie/603, tv/1399/season/2, find/...).
+-- data is MediaStats' own trimmed JSON, or NULL when TMDb has no such entry.
+CREATE TABLE IF NOT EXISTS tmdb_cache (
+    cache_key  TEXT PRIMARY KEY,
+    data       TEXT,
+    fetched_at INTEGER NOT NULL
+);
+DROP TABLE IF EXISTS tmdb_collections;
+",
         };
     }
 }

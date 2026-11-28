@@ -15,7 +15,8 @@ namespace MediaStats.Core
     /// </summary>
     public sealed class MediaStatsEngine : IDisposable
     {
-        public const string Version = "1.0.0";
+        /// <summary>Plugin version (major.minor.patch), taken from the built assembly so it always matches the DLL.</summary>
+        public static readonly string Version = typeof(MediaStatsEngine).Assembly.GetName().Version is System.Version v ? v.ToString(3) : "unknown";
 
         private readonly Func<MediaStatsSettings> _getSettings;
         private readonly Action<MediaStatsSettings> _saveSettings;

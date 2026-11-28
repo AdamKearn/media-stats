@@ -223,6 +223,10 @@ sealed class DemoAdapter : IMediaServerAdapter
 
     public IReadOnlyList<CollectionMovieInfo> GetCollectionMovies(CancellationToken ct) => CollectionMovies;
 
+    public List<SeriesInfo> Series { get; } = new();
+
+    public IReadOnlyList<SeriesInfo> GetSeries(CancellationToken ct) => Series;
+
     public IEnumerable<MediaItemInfo> EnumerateLibrary(CancellationToken ct) => Items.Where(i => i.DateAdded <= _clock.UtcNow).Select(i => Copy(i)).ToList();
 
     public static MediaItemInfo Copy(MediaItemInfo i) => (MediaItemInfo)typeof(MediaItemInfo).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(i, null)!;
@@ -347,11 +351,21 @@ sealed class Simulator
             if (s % 5 == 0) Add(lastSeason + (s % 3 == 0 ? 2 : 1), 1, -20); // not aired yet
         }
 
+        for (var s = 0; s < series.Count; s++)
+        {
+            var sr = series[s];
+            _a.Series.Add(new SeriesInfo
+            {
+                Id = sr.Id, Name = sr.Name, LibraryId = sr.LibraryId, TmdbId = (7000 + s).ToString(),
+                Episodes = _a.Items.Where(e => e.Type == "Episode" && e.SeriesId == sr.Id).Select(e => new OwnedEpisode { Season = e.SeasonNumber ?? 1, Episode = e.EpisodeNumber ?? 1 }).ToList(),
+            });
+        }
+
         var movies = _a.Items.Where(i => i.Type == "Movie").ToList();
         for (var i = 0; i < movies.Count; i++)
         {
             var m = movies[i];
-            _a.CollectionMovies.Add(new CollectionMovieInfo { Id = m.Id, Name = m.Name, ProductionYear = m.ProductionYear, LibraryId = m.LibraryId, TmdbId = (1000 + i).ToString(), TmdbCollectionId = i < 36 ? (500 + i / 3).ToString() : null });
+            _a.CollectionMovies.Add(new CollectionMovieInfo { Id = m.Id, Name = m.Name, ProductionYear = m.ProductionYear, LibraryId = m.LibraryId, TmdbId = (1000 + i).ToString() });
         }
     }
 
@@ -504,7 +518,10 @@ sealed class Simulator
     private void Advance(double seconds) => _clock.Set(_clock.UtcNow.AddSeconds(seconds));
 }
 
-/// <summary>Stands in for TMDb in the dev server: fictional collections around the simulated movies. Never touches the network.</summary>
+/// <summary>
+/// Stands in for TMDb in the dev server: fictional collections around the simulated movies and
+/// season listings around the simulated series, with a few gaps. Never touches the network.
+/// </summary>
 sealed class DemoTmdb : MediaStats.Core.Missing.ITmdbClient
 {
     private static readonly string[] Extra = { "Reckoning", "Origins", "Legacy", "Homecoming", "Resurgence", "The Final Chapter" };
@@ -512,21 +529,68 @@ sealed class DemoTmdb : MediaStats.Core.Missing.ITmdbClient
 
     public DemoTmdb(DemoAdapter a) { _a = a; }
 
-    public MediaStats.Core.Missing.TmdbCollection? GetCollection(string collectionId, string apiKey, CancellationToken ct)
+    public string? Get(string path, string apiKey, CancellationToken ct)
     {
-        var owned = _a.CollectionMovies.Where(m => m.TmdbCollectionId == collectionId).ToList();
-        if (owned.Count == 0) return null;
-        var n = int.Parse(collectionId) - 500;
-        var c = new MediaStats.Core.Missing.TmdbCollection { Id = collectionId, Name = owned[0].Name + " Collection" };
-        c.Parts.AddRange(owned.Select(m => new MediaStats.Core.Missing.TmdbPart { Id = m.TmdbId, Title = m.Name, ReleaseDate = (m.ProductionYear ?? 2000) + "-06-01" }));
-        var year = owned.Max(m => m.ProductionYear ?? 2000);
-        for (var k = 0; k < n % 4; k++)
+        Thread.Sleep(15);
+        var p = path.Split('/');
+        var movies = _a.CollectionMovies;
+        if (p[0] == "movie")
         {
-            c.Parts.Add(new MediaStats.Core.Missing.TmdbPart { Id = (9000 + n * 10 + k).ToString(), Title = owned[0].Name + ": " + Extra[(n + k) % Extra.Length], ReleaseDate = Math.Min(year + 2 + k * 3, 2024) + "-03-15" });
+            var i = int.Parse(p[1]) - 1000;
+            return i < 36 ? "{\"belongs_to_collection\":{\"id\":" + (500 + i / 3) + "}}" : "{\"belongs_to_collection\":null}";
         }
 
-        if (n % 5 == 2) c.Parts.Add(new MediaStats.Core.Missing.TmdbPart { Id = (9900 + n).ToString(), Title = owned[0].Name + ": Untitled Sequel", ReleaseDate = null });
-        Thread.Sleep(40);
-        return c;
+        if (p[0] == "collection")
+        {
+            var n = int.Parse(p[1]) - 500;
+            var owned = movies.Where((m, i) => i < 36 && i / 3 == n).ToList();
+            if (owned.Count == 0) return null;
+            var parts = owned.Select(m => Part(m.TmdbId!, m.Name!, (m.ProductionYear ?? 2000) + "-06-01")).ToList();
+            var year = owned.Max(m => m.ProductionYear ?? 2000);
+            for (var k = 0; k < n % 4; k++) parts.Add(Part((9000 + n * 10 + k).ToString(), owned[0].Name + ": " + Extra[(n + k) % Extra.Length], Math.Min(year + 2 + k * 3, 2024) + "-03-15"));
+            if (n % 5 == 2) parts.Add(Part((9900 + n).ToString(), owned[0].Name + ": Untitled Sequel", ""));
+            return "{\"name\":" + Q(owned[0].Name + " Collection") + ",\"parts\":[" + string.Join(",", parts) + "]}";
+        }
+
+        if (p[0] == "tv")
+        {
+            var s = int.Parse(p[1]) - 7000;
+            var series = _a.Series.FirstOrDefault(x => x.TmdbId == p[1]);
+            if (series == null) return null;
+            var seasons = Seasons(series, s);
+            if (p.Length == 2)
+            {
+                return "{\"name\":" + Q(series.Name!) + ",\"seasons\":[" + string.Join(",", seasons.Select(x => "{\"season_number\":" + x.Key + ",\"episode_count\":" + x.Value.Count + ",\"air_date\":\"" + x.Value[0] + "\"}")) + "]}";
+            }
+
+            var n = int.Parse(p[3]);
+            if (!seasons.TryGetValue(n, out var dates)) return null;
+            return "{\"episodes\":[" + string.Join(",", dates.Select((d, i) => "{\"episode_number\":" + (i + 1) + ",\"name\":" + Q("Episode " + (i + 1)) + ",\"air_date\":\"" + d + "\"}")) + "]}";
+        }
+
+        return null;
     }
+
+    /// <summary>Season -> episode air dates: the owned seasons, plus gaps on some series.</summary>
+    private static SortedDictionary<int, List<string>> Seasons(MediaStats.Core.Model.SeriesInfo series, int s)
+    {
+        var result = new SortedDictionary<int, List<string>>();
+        var bySeason = series.Episodes.GroupBy(e => e.Season).ToDictionary(g => g.Key, g => g.Max(e => e.Episode));
+        var last = bySeason.Count == 0 ? 0 : bySeason.Keys.Max();
+        string Date(int season, int ep) => new DateTime(2008 + season, 1, 1).AddDays(ep * 7).ToString("yyyy-MM-dd");
+        foreach (var kv in bySeason)
+        {
+            var count = kv.Value + (kv.Key == 1 && s % 2 == 0 ? 2 + s % 3 : 0);
+            result[kv.Key] = Enumerable.Range(1, count).Select(e => Date(kv.Key, e)).ToList();
+        }
+
+        if (s % 3 == 0) result[last + 1] = Enumerable.Range(1, 8).Select(e => Date(last + 1, e)).ToList();
+        if (s % 5 == 0) result[last + (s % 3 == 0 ? 2 : 1)] = Enumerable.Range(1, 6).Select(e => DateTime.UtcNow.AddDays(20 + e * 7).ToString("yyyy-MM-dd")).ToList();
+        if (s % 4 == 1) result[0] = new List<string> { "2012-12-24" };
+        return result;
+    }
+
+    private static string Part(string id, string title, string date) => "{\"id\":" + id + ",\"title\":" + Q(title) + ",\"release_date\":\"" + date + "\"}";
+
+    private static string Q(string s) => System.Text.Json.JsonSerializer.Serialize(s);
 }

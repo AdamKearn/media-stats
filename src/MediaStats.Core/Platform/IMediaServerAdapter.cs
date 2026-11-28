@@ -37,5 +37,8 @@ namespace MediaStats.Core.Platform
 
         /// <summary>Owned movies with the TMDb movie / collection ids from the server's metadata.</summary>
         IReadOnlyList<CollectionMovieInfo> GetCollectionMovies(CancellationToken cancellationToken);
+
+        /// <summary>Owned series with their external ids and the season/episode numbers that have files.</summary>
+        IReadOnlyList<SeriesInfo> GetSeries(CancellationToken cancellationToken);
     }
 }

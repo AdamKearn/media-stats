@@ -312,8 +312,51 @@ namespace MediaStats.Emby
                         ProductionYear = m.ProductionYear,
                         LibraryId = lib.Id,
                         TmdbId = m.GetProviderId(MetadataProviders.Tmdb),
+                        ImdbId = m.GetProviderId(MetadataProviders.Imdb),
                         TmdbCollectionId = m.GetProviderId(MetadataProviders.TmdbCollection),
                     });
+                }
+            }
+
+            return list;
+        }
+
+        public IReadOnlyList<SeriesInfo> GetSeries(CancellationToken cancellationToken)
+        {
+            var list = new List<SeriesInfo>();
+            foreach (var lib in GetLibraries())
+            {
+                if (!long.TryParse(lib.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var libId)) continue;
+                cancellationToken.ThrowIfCancellationRequested();
+                var byId = new Dictionary<long, SeriesInfo>();
+                foreach (var s in _library.GetItemList(new InternalItemsQuery { IncludeItemTypes = new[] { "Series" }, Recursive = true, IsVirtualItem = false, AncestorIds = new[] { libId } }))
+                {
+                    var info = new SeriesInfo
+                    {
+                        Id = ItemId(s),
+                        Name = s.Name,
+                        LibraryId = lib.Id,
+                        TmdbId = s.GetProviderId(MetadataProviders.Tmdb),
+                        TvdbId = s.GetProviderId(MetadataProviders.Tvdb),
+                        ImdbId = s.GetProviderId(MetadataProviders.Imdb),
+                    };
+                    byId[s.InternalId] = info;
+                    list.Add(info);
+                }
+
+                if (byId.Count == 0) continue;
+                const int page = 1000;
+                for (var start = 0; ; start += page)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var eps = _library.GetItemList(new InternalItemsQuery { IncludeItemTypes = new[] { "Episode" }, Recursive = true, IsVirtualItem = false, AncestorIds = new[] { libId }, StartIndex = start, Limit = page });
+                    foreach (var ep in eps.OfType<Episode>())
+                    {
+                        if (ep.ParentIndexNumber == null || ep.IndexNumber == null || !byId.TryGetValue(ep.SeriesId, out var s)) continue;
+                        s.Episodes.Add(new OwnedEpisode { Season = ep.ParentIndexNumber.Value, Episode = ep.IndexNumber.Value, EpisodeEnd = ep.IndexNumberEnd });
+                    }
+
+                    if (eps.Length < page) break;
                 }
             }
 
