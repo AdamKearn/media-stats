@@ -254,6 +254,72 @@ namespace MediaStats.Emby
             }
         }
 
+        public IReadOnlyList<MissingEpisodeInfo> GetMissingEpisodes(CancellationToken cancellationToken)
+        {
+            var list = new List<MissingEpisodeInfo>();
+            const int page = 1000;
+            for (var start = 0; ; start += page)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var items = _library.GetItemList(new InternalItemsQuery
+                {
+                    IncludeItemTypes = new[] { "Episode" },
+                    Recursive = true,
+                    IsVirtualItem = true,
+                    StartIndex = start,
+                    Limit = page,
+                });
+                foreach (var ep in items.OfType<Episode>())
+                {
+                    list.Add(new MissingEpisodeInfo
+                    {
+                        Id = ItemId(ep),
+                        SeriesId = ep.SeriesId > 0 ? ep.SeriesId.ToString(CultureInfo.InvariantCulture) : null,
+                        SeriesName = ep.SeriesName,
+                        SeasonNumber = ep.ParentIndexNumber,
+                        EpisodeNumber = ep.IndexNumber,
+                        Name = ep.Name,
+                        PremiereDate = ep.PremiereDate?.UtcDateTime,
+                    });
+                }
+
+                if (items.Length < page) break;
+            }
+
+            return list;
+        }
+
+        public IReadOnlyList<CollectionMovieInfo> GetCollectionMovies(CancellationToken cancellationToken)
+        {
+            var list = new List<CollectionMovieInfo>();
+            foreach (var lib in GetLibraries())
+            {
+                if (!long.TryParse(lib.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var libId)) continue;
+                cancellationToken.ThrowIfCancellationRequested();
+                var items = _library.GetItemList(new InternalItemsQuery
+                {
+                    IncludeItemTypes = new[] { "Movie" },
+                    Recursive = true,
+                    IsVirtualItem = false,
+                    AncestorIds = new[] { libId },
+                });
+                foreach (var m in items)
+                {
+                    list.Add(new CollectionMovieInfo
+                    {
+                        Id = ItemId(m),
+                        Name = m.Name,
+                        ProductionYear = m.ProductionYear,
+                        LibraryId = lib.Id,
+                        TmdbId = m.GetProviderId(MetadataProviders.Tmdb),
+                        TmdbCollectionId = m.GetProviderId(MetadataProviders.TmdbCollection),
+                    });
+                }
+            }
+
+            return list;
+        }
+
         public IEnumerable<MediaItemInfo> EnumerateLibrary(CancellationToken cancellationToken)
         {
             var playedBy = new Dictionary<long, int>();

@@ -48,6 +48,7 @@ namespace MediaStats.Core
             Library = new LibraryCollector(Database, Queue, adapter, () => Settings, Clock, _log);
             Stats = new Analytics.StatsService(Database, () => Settings, Clock);
             Exports = new Export.ExportService(this);
+            Missing = new Missing.MissingService(this, null);
             Api = new Api.ApiRouter(this);
             Tracker.SessionClosed += _ => Stats.InvalidateCache();
             Library.LibraryChanged += () => Stats.InvalidateCache();
@@ -70,6 +71,8 @@ namespace MediaStats.Core
         public Analytics.StatsService Stats { get; }
 
         public Export.ExportService Exports { get; }
+
+        public Missing.MissingService Missing { get; }
 
         public Api.ApiRouter Api { get; }
 
@@ -130,6 +133,7 @@ namespace MediaStats.Core
         {
             if (Interlocked.Exchange(ref _started, 0) == 0) return;
             _timer?.Dispose();
+            Missing.Dispose();
             Tracker.Shutdown();
             Queue.Flush(TimeSpan.FromSeconds(10));
             Queue.Dispose();

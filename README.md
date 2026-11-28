@@ -55,6 +55,10 @@ It is a single, self-contained plugin. There is no separate website, service or 
 **Popularity**
 - Rank movies, TV shows, episodes, genres, actors, directors or music by plays, watch time, unique viewers, completion rate, most rewatched or most abandoned, for the selected period or all time. A title watched 100 times by one person is shown separately from one watched once by 100 people.
 
+**Missing**
+- **TV shows:** every series with aired episodes you don't have, summarised per season ("Season 3 · all 10", "Season 1 · 2 of 12"). Click a season to see the individual episodes with their air dates. Unaired episodes are not counted, specials are optional, and the series filter narrows the list. This uses the missing (virtual) episodes your server already lists from its TV metadata, so no extra setup is needed. If nothing shows up, refresh the series' metadata in the server.
+- **Movie collections:** the released films you don't own from each collection you have at least one film from (for example, the 2 parts of a trilogy you're missing), with posters and links to TMDb. Your server only stores the movies you own, so this needs a free **TMDb API key** in Settings → Missing content. Without a key MediaStats never contacts TMDb. With one, it requests one listing per collection, caches it for 7 days, and only sends the collection id and your key.
+
 **Activity feed**
 - Playback started / completed / stopped, items added to the library and users becoming active, filterable by user, activity type, media type and date range. Each entry opens its full detail.
 
@@ -62,7 +66,7 @@ It is a single, self-contained plugin. There is no separate website, service or 
 - User statistics, playback history, popular content, library catalogue, library growth, activity feed, or a complete report, as **CSV** or **JSON** (the complete CSV report is a ZIP of tables). Exports can be limited to one user and date range, and can anonymise usernames. Full SQLite database backup download.
 
 **Settings**
-- Collection on/off, progress save interval, session timeout, minimum play time, completion threshold, device/client collection, snapshot frequency, retention periods, excluded users and libraries, always-anonymise exports, database directory, maintenance actions and a confirmed "clear history".
+- Collection on/off, progress save interval, session timeout, minimum play time, completion threshold, device/client collection, snapshot frequency, retention periods, excluded users and libraries, always-anonymise exports, optional TMDb API key, database directory, maintenance actions and a confirmed "clear history".
 
 Every statistic is computed from collected data. Where history is not yet available, the dashboard shows when collection started.
 
@@ -236,7 +240,8 @@ Please report results from real servers. These items are the first to check if s
 - Operating system is not reported: neither server exposes it reliably for playback sessions. Device name and client are reported instead.
 - "Browser vs app" is inferred from the client name (for example "Jellyfin Web").
 - Watch time is counted on the day a session started.
-- Collections and franchises are not tracked; genres, actors and directors are.
+- Collections and franchises are not part of the playback statistics (genres, actors and directors are). Missing collection movies rely on the TMDb collection id the server assigned to each movie, so movies without TMDb metadata are not checked.
+- Missing TV episodes are only as complete as the server's TV metadata. A series whose metadata has never been refreshed, or that comes from a provider without episode listings, shows no gaps.
 - Episode cast is attributed to the series, which is how both servers model regular cast.
 - Changing the database directory requires a restart and does not move existing data.
 

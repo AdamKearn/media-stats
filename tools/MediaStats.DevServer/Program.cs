@@ -34,6 +34,8 @@ var adapter = new DemoAdapter(clock);
 var settings = new MediaStatsSettings { ProgressPersistIntervalSeconds = 600 };
 var engine = new MediaStatsEngine(adapter, new MicrosoftSqliteProvider(), () => settings, s => settings.CopyFrom(s), dir, new ConsoleLog(), clock, inlineQueue: true);
 engine.Start();
+engine.Missing.Tmdb = new DemoTmdb(adapter); // simulated collections, no network
+settings.TmdbApiKey = "demo-key";
 
 Console.WriteLine($"Simulating {days} days of playback into {dir} ...");
 var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -58,7 +60,7 @@ void Serve(HttpListenerContext ctx)
     {
         var path = ctx.Request.Url!.AbsolutePath;
         ApiResponse r;
-        if (path.Equals("/web/index.html", StringComparison.OrdinalIgnoreCase) || path == "/") r = Shell(ctx.Request.QueryString["theme"] == "light", ctx.Request.QueryString["bg"], ctx.Request.QueryString["path"], ctx.Request.QueryString["accent"], int.TryParse(ctx.Request.QueryString["scroll"], out var sc) ? sc : 0);
+        if (path.Equals("/web/index.html", StringComparison.OrdinalIgnoreCase) || path == "/") r = Shell(ctx.Request.QueryString["theme"] == "light", ctx.Request.QueryString["bg"], ctx.Request.QueryString["path"], ctx.Request.QueryString["accent"], int.TryParse(ctx.Request.QueryString["scroll"], out var sc) ? sc : 0, ctx.Request.QueryString["click"]);
         else if (path.Equals("/web/configurationpage", StringComparison.OrdinalIgnoreCase)) r = ConfigurationPage(ctx.Request.QueryString["name"]);
         else if (path.Equals("/MediaStats/Api", StringComparison.OrdinalIgnoreCase))
         {
@@ -108,8 +110,10 @@ ApiResponse Poster(string path)
 }
 
 // Emulates a server web client page: themed background, a stub ApiClient and the plugin page markup.
-ApiResponse Shell(bool light, string? customBg, string? startPath, string? accent, int scroll = 0)
+ApiResponse Shell(bool light, string? customBg, string? startPath, string? accent, int scroll = 0, string? click = null)
 {
+    // ?click=<css selector> clicks an element after the dashboard has loaded (for screenshots of drawers).
+    var clickScript = string.IsNullOrEmpty(click) ? "" : "<script>setTimeout(function () { var el = document.querySelector(" + System.Text.Json.JsonSerializer.Serialize(click) + "); if (el) el.click(); }, 4000);</script>";
     var scrollScript = scroll > 0 ? $"<script>setTimeout(function () {{ window.scrollTo(0, {scroll}); }}, 4000);</script>" : "";
     // Like a server theme, colour primary ("submit") buttons with the accent; MediaStats reads it from there.
     var accentCss = accent != null && System.Text.RegularExpressions.Regex.IsMatch(accent, "^#[0-9a-fA-F]{6}$") ? $"<style>.button-submit{{background:{accent}}}</style>" : "";
@@ -119,7 +123,7 @@ ApiResponse Shell(bool light, string? customBg, string? startPath, string? accen
     var html = $@"<!doctype html><html><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width, initial-scale=1""><title>Media server (emulated)</title>
 <style>body{{margin:0;background:{bg};color:{fg};font-family:'Segoe UI',Roboto,sans-serif}}.srv-head{{height:56px;display:flex;align-items:center;padding:0 24px;font-size:20px;border-bottom:1px solid rgba(128,128,128,.25)}}.content-primary{{padding:16px 24px}}</style>
 <script>window.ApiClient = {{ accessToken: function () {{ return 'dev-token'; }}, getUrl: function (p, q) {{ var s = Object.keys(q || {{}}).map(function (k) {{ return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }}).join('&'); return '/' + p + (s ? '?' + s : ''); }} }};</script>
-{pathScript}{accentCss}{scrollScript}</head><body><div class=""srv-head skinHeader"" style=""position:sticky;top:0;background:{bg};z-index:50"">&#8592;&nbsp; Plugins</div>{File.ReadAllText(hostPage)}</body></html>";
+{pathScript}{accentCss}{scrollScript}{clickScript}</head><body><div class=""srv-head skinHeader"" style=""position:sticky;top:0;background:{bg};z-index:50"">&#8592;&nbsp; Plugins</div>{File.ReadAllText(hostPage)}</body></html>";
     return new ApiResponse { Body = html, ContentType = "text/html; charset=utf-8" };
 }
 
@@ -211,6 +215,14 @@ sealed class DemoAdapter : IMediaServerAdapter
 
     public IReadOnlyList<LiveSession> GetLiveSessions() => Live;
 
+    public List<MissingEpisodeInfo> MissingEpisodes { get; } = new();
+
+    public List<CollectionMovieInfo> CollectionMovies { get; } = new();
+
+    public IReadOnlyList<MissingEpisodeInfo> GetMissingEpisodes(CancellationToken ct) => MissingEpisodes;
+
+    public IReadOnlyList<CollectionMovieInfo> GetCollectionMovies(CancellationToken ct) => CollectionMovies;
+
     public IEnumerable<MediaItemInfo> EnumerateLibrary(CancellationToken ct) => Items.Where(i => i.DateAdded <= _clock.UtcNow).Select(i => Copy(i)).ToList();
 
     public static MediaItemInfo Copy(MediaItemInfo i) => (MediaItemInfo)typeof(MediaItemInfo).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(i, null)!;
@@ -254,6 +266,7 @@ sealed class Simulator
     {
         var start = _clock.UtcNow;
         BuildCatalogue(start, days);
+        BuildMissing(DateTime.UtcNow);
         var userWeights = new[] { 1.4, 1.0, 0.8, 0.5, 0.3, 0.1 };
         var lastDay = -1;
         for (var d = 0; d < days; d++)
@@ -304,6 +317,43 @@ sealed class Simulator
     }
 
     private T Pick<T>(IList<T> list) => list[_r.Next(list.Count)];
+
+    /// <summary>Simulated missing episodes (virtual items) and TMDb collection ids, for the Missing page.</summary>
+    private void BuildMissing(DateTime now)
+    {
+        var series = _a.Items.Where(i => i.Type == "Series").ToList();
+        for (var s = 0; s < series.Count; s++)
+        {
+            var sr = series[s];
+            var eps = _a.Items.Where(i => i.Type == "Episode" && i.SeriesId == sr.Id).ToList();
+            var lastSeason = eps.Max(e => e.SeasonNumber ?? 1);
+            void Add(int season, int ep, double daysAgo) => _a.MissingEpisodes.Add(new MissingEpisodeInfo
+            {
+                Id = Id('v'), SeriesId = sr.Id, SeriesName = sr.Name, SeasonNumber = season, EpisodeNumber = ep,
+                Name = Pick(Words) + " " + Pick(Nouns), PremiereDate = now.AddDays(-daysAgo),
+            });
+            if (s % 3 == 0) // a whole newer season is missing
+            {
+                for (var e = 1; e <= 8; e++) Add(lastSeason + 1, e, 200 - e * 7);
+            }
+
+            if (s % 2 == 0) // a few gaps in season 1
+            {
+                var max = eps.Where(e => e.SeasonNumber == 1).Max(e => e.EpisodeNumber ?? 0);
+                for (var e = 1; e <= 2 + s % 3; e++) Add(1, max + e, 3000 - e * 7);
+            }
+
+            if (s % 4 == 1) Add(0, 1, 900); // a special
+            if (s % 5 == 0) Add(lastSeason + (s % 3 == 0 ? 2 : 1), 1, -20); // not aired yet
+        }
+
+        var movies = _a.Items.Where(i => i.Type == "Movie").ToList();
+        for (var i = 0; i < movies.Count; i++)
+        {
+            var m = movies[i];
+            _a.CollectionMovies.Add(new CollectionMovieInfo { Id = m.Id, Name = m.Name, ProductionYear = m.ProductionYear, LibraryId = m.LibraryId, TmdbId = (1000 + i).ToString(), TmdbCollectionId = i < 36 ? (500 + i / 3).ToString() : null });
+        }
+    }
 
     private void BuildCatalogue(DateTime start, int days)
     {
@@ -452,4 +502,31 @@ sealed class Simulator
     }
 
     private void Advance(double seconds) => _clock.Set(_clock.UtcNow.AddSeconds(seconds));
+}
+
+/// <summary>Stands in for TMDb in the dev server: fictional collections around the simulated movies. Never touches the network.</summary>
+sealed class DemoTmdb : MediaStats.Core.Missing.ITmdbClient
+{
+    private static readonly string[] Extra = { "Reckoning", "Origins", "Legacy", "Homecoming", "Resurgence", "The Final Chapter" };
+    private readonly DemoAdapter _a;
+
+    public DemoTmdb(DemoAdapter a) { _a = a; }
+
+    public MediaStats.Core.Missing.TmdbCollection? GetCollection(string collectionId, string apiKey, CancellationToken ct)
+    {
+        var owned = _a.CollectionMovies.Where(m => m.TmdbCollectionId == collectionId).ToList();
+        if (owned.Count == 0) return null;
+        var n = int.Parse(collectionId) - 500;
+        var c = new MediaStats.Core.Missing.TmdbCollection { Id = collectionId, Name = owned[0].Name + " Collection" };
+        c.Parts.AddRange(owned.Select(m => new MediaStats.Core.Missing.TmdbPart { Id = m.TmdbId, Title = m.Name, ReleaseDate = (m.ProductionYear ?? 2000) + "-06-01" }));
+        var year = owned.Max(m => m.ProductionYear ?? 2000);
+        for (var k = 0; k < n % 4; k++)
+        {
+            c.Parts.Add(new MediaStats.Core.Missing.TmdbPart { Id = (9000 + n * 10 + k).ToString(), Title = owned[0].Name + ": " + Extra[(n + k) % Extra.Length], ReleaseDate = Math.Min(year + 2 + k * 3, 2024) + "-03-15" });
+        }
+
+        if (n % 5 == 2) c.Parts.Add(new MediaStats.Core.Missing.TmdbPart { Id = (9900 + n).ToString(), Title = owned[0].Name + ": Untitled Sequel", ReleaseDate = null });
+        Thread.Sleep(40);
+        return c;
+    }
 }

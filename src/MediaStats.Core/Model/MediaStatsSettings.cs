@@ -44,6 +44,13 @@ namespace MediaStats.Core.Model
 
         public bool AnonymiseExports { get; set; }
 
+        // ---- Missing content
+        /// <summary>
+        /// Optional TMDb API key (v3 key or v4 read access token). Only used to list the movies in
+        /// collections you partly own. Empty = no requests are made to TMDb.
+        /// </summary>
+        public string TmdbApiKey { get; set; } = string.Empty;
+
         // ---- Database
         /// <summary>Optional override of the database directory. Empty = plugin data folder.</summary>
         public string DatabaseDirectory { get; set; } = string.Empty;
@@ -62,6 +69,7 @@ namespace MediaStats.Core.Model
             s.ExcludedUserIds = Clean(s.ExcludedUserIds);
             s.ExcludedLibraryIds = Clean(s.ExcludedLibraryIds);
             s.DatabaseDirectory = (s.DatabaseDirectory ?? string.Empty).Trim();
+            s.TmdbApiKey = (s.TmdbApiKey ?? string.Empty).Trim();
             return s;
         }
 

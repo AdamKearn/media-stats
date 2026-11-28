@@ -105,6 +105,8 @@ namespace MediaStats.Core.Api
                 case "growth": return ApiResponse.Json(stats.Growth(Q(q), StatsQuery.OneOf(q, "bucket", "month", "day", "week", "month")));
                 case "playback": return ApiResponse.Json(stats.Playback(Q(q)));
                 case "live": return ApiResponse.Json(stats.LiveSessions(_e.Adapter.GetLiveSessions(), _e.Tracker.ActiveSessions));
+                case "missing/tv": return ApiResponse.Json(_e.Missing.Tv(StatsQuery.Get(q, "specials") == "1"));
+                case "missing/movies": return ApiResponse.Json(_e.Missing.Movies());
                 case "settings": return ApiResponse.Json(SettingsPayload());
                 case "export":
                 {
@@ -150,6 +152,9 @@ namespace MediaStats.Core.Api
                         finally { Interlocked.Exchange(ref _scanRunning, 0); }
                     });
                     return ApiResponse.Json(new { started = true });
+
+                case "missing/refresh":
+                    return ApiResponse.Json(new { started = _e.Missing.RefreshAll() });
 
                 case "maintenance":
                     var vacuum = payload.TryGetValue("vacuum", out var v) && v is bool b && b;
@@ -211,12 +216,21 @@ namespace MediaStats.Core.Api
 
         private Dictionary<string, object> SettingsPayload() => new Dictionary<string, object>
         {
-            ["settings"] = _e.Settings,
+            ["settings"] = MaskedSettings(),
+            ["tmdbApiKeySet"] = !string.IsNullOrEmpty(_e.Settings.TmdbApiKey),
             ["defaultDatabaseDirectory"] = _e.DefaultDataDirectory,
             ["activeDatabaseDirectory"] = _e.Database.DirectoryPath,
             ["users"] = _e.Adapter.GetUsers().Select(u => new { id = Ids.Normalise(u.Id), name = u.Name }).OrderBy(u => u.name, StringComparer.OrdinalIgnoreCase),
             ["libraries"] = _e.Adapter.GetLibraries().Select(l => new { id = Ids.Normalise(l.Id), name = l.Name, type = l.CollectionType }).OrderBy(l => l.name, StringComparer.OrdinalIgnoreCase),
         };
+
+        /// <summary>The TMDb key is write-only: the dashboard only learns whether one is set.</summary>
+        private MediaStatsSettings MaskedSettings()
+        {
+            var s = _e.Settings;
+            s.TmdbApiKey = string.Empty;
+            return s;
+        }
 
         /// <summary>Applies known, type-checked fields from a JSON payload onto a copy of the current settings.</summary>
         internal static MediaStatsSettings ApplySettings(MediaStatsSettings current, Dictionary<string, object> payload)
@@ -227,6 +241,21 @@ namespace MediaStats.Core.Api
             {
                 if (!props.TryGetValue(kv.Key, out var p) || !p.CanWrite) continue;
                 var v = kv.Value;
+                if (p.Name == nameof(MediaStatsSettings.TmdbApiKey))
+                {
+                    // "" keeps the stored key (the field is never sent back to the browser); null removes it.
+                    if (v == null) s.TmdbApiKey = string.Empty;
+                    else if (!(v is string key)) throw new BadRequestException("'" + kv.Key + "' must be text.");
+                    else if (key.Trim().Length > 0)
+                    {
+                        key = key.Trim();
+                        if (key.Length > 1024 || key.Any(ch => ch <= ' ' || ch > '~')) throw new BadRequestException("That does not look like a TMDb API key.");
+                        s.TmdbApiKey = key;
+                    }
+
+                    continue;
+                }
+
                 if (p.PropertyType == typeof(bool))
                 {
                     if (!(v is bool bv)) throw new BadRequestException("'" + kv.Key + "' must be true or false.");

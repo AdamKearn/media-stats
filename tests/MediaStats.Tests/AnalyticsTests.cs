@@ -29,6 +29,14 @@ public sealed class FakeAdapter : IMediaServerAdapter
 
     public IReadOnlyList<LiveSession> GetLiveSessions() => Array.Empty<LiveSession>();
 
+    public List<MissingEpisodeInfo> MissingEpisodes { get; } = new();
+
+    public List<CollectionMovieInfo> CollectionMovies { get; } = new();
+
+    public IReadOnlyList<MissingEpisodeInfo> GetMissingEpisodes(CancellationToken ct) => MissingEpisodes;
+
+    public IReadOnlyList<CollectionMovieInfo> GetCollectionMovies(CancellationToken ct) => CollectionMovies;
+
     public IEnumerable<MediaItemInfo> EnumerateLibrary(CancellationToken ct) => Items.Select(i => (MediaItemInfo)typeof(MediaItemInfo).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(i, null)!);
 }
 

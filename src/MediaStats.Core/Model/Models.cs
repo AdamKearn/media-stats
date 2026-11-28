@@ -263,4 +263,39 @@ namespace MediaStats.Core.Model
             Movie, Episode, Audio, MusicVideo, "Video", "AudioBook", "TvChannel", "Recording", "Trailer",
         };
     }
+
+    /// <summary>An episode the server knows about but has no file for (a "virtual" / missing episode).</summary>
+    public sealed class MissingEpisodeInfo
+    {
+        public string Id { get; set; }
+
+        public string SeriesId { get; set; }
+
+        public string SeriesName { get; set; }
+
+        public int? SeasonNumber { get; set; }
+
+        public int? EpisodeNumber { get; set; }
+
+        public string Name { get; set; }
+
+        /// <summary>First air date as reported by the server's metadata, if known.</summary>
+        public DateTime? PremiereDate { get; set; }
+    }
+
+    /// <summary>An owned movie and the TMDb ids the server's metadata assigned to it.</summary>
+    public sealed class CollectionMovieInfo
+    {
+        public string Id { get; set; }
+
+        public string Name { get; set; }
+
+        public int? ProductionYear { get; set; }
+
+        public string LibraryId { get; set; }
+
+        public string TmdbId { get; set; }
+
+        public string TmdbCollectionId { get; set; }
+    }
 }

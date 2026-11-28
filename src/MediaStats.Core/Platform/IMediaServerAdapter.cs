@@ -28,5 +28,14 @@ namespace MediaStats.Core.Platform
         /// MusicArtist, MusicAlbum, Audio (and MusicVideo). Must stream rather than materialise.
         /// </summary>
         IEnumerable<MediaItemInfo> EnumerateLibrary(CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Episodes the server's own metadata lists but that have no media file (virtual episodes),
+        /// including unaired ones. Empty when the server does not track missing episodes.
+        /// </summary>
+        IReadOnlyList<MissingEpisodeInfo> GetMissingEpisodes(CancellationToken cancellationToken);
+
+        /// <summary>Owned movies with the TMDb movie / collection ids from the server's metadata.</summary>
+        IReadOnlyList<CollectionMovieInfo> GetCollectionMovies(CancellationToken cancellationToken);
     }
 }

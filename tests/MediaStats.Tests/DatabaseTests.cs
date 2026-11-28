@@ -13,11 +13,12 @@ public class DatabaseTests
         using var env = new TestEnv(provider);
         var db2 = new StatsDatabase(Providers.Create(provider), env.Dir, NullLogger.Instance);
         db2.Initialise(); // second run must be a no-op
-        Assert.Equal(1, db2.SchemaVersion);
+        Assert.Equal(2, db2.SchemaVersion);
         var tables = db2.Read(c => c.QueryList("SELECT name FROM sqlite_master WHERE type='table'", null, r => r.GetString(0)));
         Assert.Contains("playback_sessions", tables);
         Assert.Contains("library_snapshots", tables);
         Assert.Contains("hourly_aggregates", tables);
+        Assert.Contains("tmdb_collections", tables);
         Assert.NotNull(db2.GetMetaLong("collection_started_at"));
     }
 

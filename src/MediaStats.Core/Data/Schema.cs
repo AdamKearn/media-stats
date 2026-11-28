@@ -196,6 +196,17 @@ CREATE TABLE IF NOT EXISTS hourly_aggregates (
     PRIMARY KEY (hour, user_id, item_type)
 ) WITHOUT ROWID;
 ",
+            // ---------------------------------------------------------------- v2
+            @"
+-- Cached TMDb collection listings (only used when a TMDb API key is configured).
+-- parts_json is MediaStats' own JSON: [{id,title,releaseDate,posterPath}].
+CREATE TABLE IF NOT EXISTS tmdb_collections (
+    collection_id TEXT PRIMARY KEY,
+    name          TEXT,
+    parts_json    TEXT,
+    fetched_at    INTEGER NOT NULL
+);
+",
         };
     }
 }
