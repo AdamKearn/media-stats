@@ -90,7 +90,7 @@
 .ms-root :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 
 /* ---------------------------------------------------------------- layout (rendered inside the server page) */
-.ms-root { display: block; width: 100%; max-width: 1600px; margin: 0 auto; padding: 8px 0 48px; }
+.ms-root { display: block; width: 100%; max-width: 1600px; margin: 0 auto; padding: 8px 0 48px; text-align: left; }
 .ms-root .ms-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 4px 0 14px; }
 .ms-root .ms-title { min-width: 0; flex: 1; display: flex; align-items: center; gap: 12px; }
 .ms-root .brand-mark { width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: var(--on-accent, #fff); display: grid; place-items: center; flex: none; }
@@ -166,6 +166,7 @@
 .ms-root .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   box-shadow: var(--shadow); padding: 18px 18px 16px; min-width: 0;
+  text-align: left; /* Emby's own .card rule centres text */
 }
 .ms-root .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .ms-root .card-head h2 { font-size: 14.5px; }
@@ -419,3 +420,25 @@
 .ms-root button.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ms-root .chip small { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .ms-root .chip.whole { border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+
+/* Settings: maintenance tasks */
+.ms-root .task-list { display: flex; flex-direction: column; }
+.ms-root .task { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
+.ms-root .task:first-child { border-top: 0; padding-top: 0; }
+.ms-root .task:last-child { padding-bottom: 0; }
+.ms-root .task-ic { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
+.ms-root .task .lbl { font-weight: 550; }
+.ms-root .task .desc { color: var(--text-2); font-size: 12px; margin-top: 2px; }
+.ms-root .task .btn { min-width: 86px; justify-content: center; margin-top: 2px; }
+.ms-root .task-status:empty { display: none; }
+.ms-root .task-status { margin-top: 8px; }
+.ms-root .task-line { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; color: var(--text-3); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.ms-root .task-line.good { color: var(--text-2); }
+.ms-root .task-line.good svg { color: var(--good); }
+.ms-root .task-line.bad { color: var(--bad); }
+.ms-root .progress { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.ms-root .progress > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.4s ease; }
+.ms-root .progress.indet > i { width: 35%; animation: ms-indet 1.3s ease-in-out infinite; }
+@keyframes ms-indet { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .ms-root .progress.indet > i { animation: none; width: 100%; opacity: 0.45; } }
+.ms-root .task-line svg { flex: none; margin-top: 1px; }

@@ -30,6 +30,9 @@ namespace MediaStats.Core.Collection
         private readonly IClock _clock;
         private readonly IStatsLogger _log;
         private int _scanning;
+        private int _scanProcessed;
+        private int _scanExpected;
+        private double _scanPercent;
 
         public LibraryCollector(StatsDatabase db, WorkQueue queue, IMediaServerAdapter adapter, Func<MediaStatsSettings> settings, IClock clock, IStatsLogger log)
         {
@@ -42,6 +45,14 @@ namespace MediaStats.Core.Collection
         }
 
         public bool IsScanning => Volatile.Read(ref _scanning) == 1;
+
+        /// <summary>Items processed by the running scan, and the expected total (the previous scan's size; 0 when unknown).</summary>
+        public int ScanProcessed => Volatile.Read(ref _scanProcessed);
+
+        public int ScanExpected => Volatile.Read(ref _scanExpected);
+
+        /// <summary>Progress of the running scan in percent.</summary>
+        public double ScanPercent => Volatile.Read(ref _scanPercent);
 
         public event Action LibraryChanged;
 
@@ -117,6 +128,15 @@ namespace MediaStats.Core.Collection
                 var scanId = Time.ToUnixSeconds(started);
                 var batch = new List<MediaItemInfo>(BatchSize);
                 var total = 0;
+                var expected = (int)_db.Read(c => c.ScalarLong("SELECT COUNT(*) FROM library_items"));
+                Volatile.Write(ref _scanExpected, expected);
+                Volatile.Write(ref _scanProcessed, 0);
+                Volatile.Write(ref _scanPercent, 0d);
+                void Report(double pct)
+                {
+                    Volatile.Write(ref _scanPercent, pct);
+                    progress?.Report(pct);
+                }
 
                 void Flush()
                 {
@@ -137,12 +157,14 @@ namespace MediaStats.Core.Collection
                     if (batch.Count >= BatchSize)
                     {
                         Flush();
-                        progress?.Report(Math.Min(90, total / 200.0));
+                        Volatile.Write(ref _scanProcessed, total);
+                        Report(expected > 0 ? Math.Min(90, total * 90.0 / expected) : Math.Min(90, total / 200.0));
                     }
                 }
 
                 Flush();
-                progress?.Report(92);
+                Volatile.Write(ref _scanProcessed, total);
+                Report(92);
 
                 var result = new ScanResult { Items = total };
                 _db.Write(c =>
@@ -157,7 +179,7 @@ namespace MediaStats.Core.Collection
                     }
                 });
                 result.Seconds = (_clock.UtcNow - started).TotalSeconds;
-                progress?.Report(100);
+                Report(100);
                 _log.Info(string.Format(CultureInfo.InvariantCulture, "MediaStats: library scan indexed {0} items, removed {1}, in {2:0.0}s", result.Items, result.Removed, result.Seconds));
                 LibraryChanged?.Invoke();
                 return result;

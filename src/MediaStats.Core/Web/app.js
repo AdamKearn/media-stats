@@ -1368,6 +1368,73 @@
   }
 
   // ---------------------------------------------------------------- Settings
+  // Settings → Maintenance: each task runs in the background on the server and reports progress.
+  var TASKS = [
+    { id: 'scan', icon: 'refresh', label: 'Scan library', desc: 'Re-index every library item and record today’s growth snapshot.', run: 'Scan', last: 'Last scan' },
+    { id: 'maintenance', icon: 'settings', label: 'Run maintenance', desc: 'Apply your retention settings and rebuild long-term totals. Also runs every night.', run: 'Run', last: 'Last run' },
+    { id: 'vacuum', icon: 'database', label: 'Compact database', desc: 'Run maintenance, then shrink the database file to free disk space.', run: 'Compact', last: 'Last run' },
+    { id: 'rebuild', icon: 'chart', label: 'Rebuild aggregates', desc: 'Recalculate long-term chart totals from the recorded playback history.', run: 'Rebuild' },
+    { id: 'tmdb', icon: 'missing', label: 'Check missing content', desc: 'Look up every series and movie on TMDb again for the Missing page.', run: 'Check', last: 'Last checked', needsKey: true },
+    { id: 'export', icon: 'download', label: 'Export database', desc: 'Download a consistent copy of the SQLite database as a backup.', run: 'Download' },
+  ];
+  var taskWasRunning = {};
+
+  function taskList(hasKey) {
+    return '<div class="task-list">' + TASKS.filter(function (t) { return !t.needsKey || hasKey; }).map(function (t) {
+      return '<div class="task" data-task="' + t.id + '"><span class="task-ic">' + icon(t.icon, 'sm') + '</span><div class="task-main"><div class="lbl">' + esc(t.label) + '</div><div class="desc">' + esc(t.desc) + '</div>' +
+        '<div class="task-status" id="ts-' + t.id + '"></div></div><button type="button" class="btn sm" data-run="' + t.id + '">' + esc(t.run) + '</button></div>';
+    }).join('') + '</div>';
+  }
+
+  function renderTask(t, s, lastAt) {
+    var el = byId('ts-' + t.id), btn = document.querySelector('.ms-root button[data-run="' + t.id + '"]');
+    if (!el || !btn) return;
+    if (s && s.running) {
+      var pct = s.progress == null ? null : Math.max(2, Math.min(100, Math.round(s.progress * 100)));
+      el.innerHTML = '<div class="progress' + (pct == null ? ' indet' : '') + '" role="progressbar" aria-label="' + esc(t.label) + '"' + (pct == null ? '' : ' aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"') + '><i' + (pct == null ? '' : ' style="width:' + pct + '%"') + '></i></div>' +
+        '<div class="task-line">' + esc(s.step || 'Working') + (pct == null ? '…' : ' · ' + pct + '%') + '</div>';
+      btn.disabled = true;
+      btn.textContent = 'Running…';
+      return;
+    }
+    btn.disabled = false;
+    btn.textContent = t.run;
+    if (s && s.error) el.innerHTML = '<div class="task-line bad">' + icon('alert', 'sm') + esc(s.error) + '</div>';
+    else if (s && s.message) el.innerHTML = '<div class="task-line good">' + icon('check', 'sm') + esc(s.message) + '</div>';
+    else el.innerHTML = t.last && lastAt ? '<div class="task-line">' + esc(t.last + ' ' + fmtRel(lastAt).replace(/^Just now$/, 'just now')) + '</div>' : '';
+  }
+
+  function bindTasks(alive) {
+    var poll = function () {
+      if (!alive()) return;
+      api('tasks').then(function (st) {
+        if (!alive()) return;
+        var any = false;
+        TASKS.forEach(function (t) {
+          if (t.id === 'export') return;
+          var s = st[t.id];
+          var lastAt = t.id === 'scan' ? st.lastScanAt : t.id === 'tmdb' ? s && s.finishedAt : st.lastMaintenanceAt;
+          renderTask(t, s, t.id === 'rebuild' ? null : lastAt);
+          if (s && s.running) any = true;
+          if (taskWasRunning[t.id] && s && !s.running) {
+            if (s.error) toast(t.label + ' failed: ' + s.error, true); else toast(t.label + ' finished');
+          }
+          taskWasRunning[t.id] = !!(s && s.running);
+        });
+        if (any) pageTimers.push(setTimeout(poll, 1000));
+      }).catch(function () { /* the next click or visit retries */ });
+    };
+    document.querySelectorAll('.ms-root button[data-run]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-run');
+        if (id === 'export') { download('backup'); return; }
+        b.disabled = true;
+        api('task', null, 'POST', { name: id }).then(function () { taskWasRunning[id] = true; poll(); }).catch(function (e) { toast(e.message, true); b.disabled = false; });
+      });
+    });
+    poll();
+  }
+
   function pageSettings(root, _, alive) {
     subtitle('Collection, privacy, retention and database');
     root.innerHTML = skeleton(500);
@@ -1412,7 +1479,7 @@
           '<dt>Playback sessions</dt><dd>' + fmtNum(cnt.sessions) + (cnt.activeSessions ? ' (' + fmtNum(cnt.activeSessions) + ' in progress)' : '') + '</dd><dt>Activity entries</dt><dd>' + fmtNum(cnt.activity) + '</dd><dt>Library items</dt><dd>' + fmtNum(cnt.libraryItems) + '</dd><dt>Snapshots</dt><dd>' + fmtNum(cnt.snapshots) + ' days</dd>' +
           '<dt>Collecting since</dt><dd>' + esc(fmtDate(data.collectionStartedAt)) + '</dd><dt>Last playback recorded</dt><dd>' + esc(fmtRel(data.lastCollectionAt)) + '</dd><dt>Last library scan</dt><dd>' + esc(fmtRel(data.lastLibraryScanAt)) + '</dd><dt>Last maintenance</dt><dd>' + esc(fmtRel(cnt.lastMaintenanceAt)) + '</dd></dl>' +
           '<div class="field" style="margin-top:16px;border-top:1px solid var(--border);padding-top:16px;grid-template-columns:minmax(0,1fr)"><div><div class="lbl">Database directory</div><div class="desc">Leave empty for the default (' + esc(d.defaultDatabaseDirectory) + '). Takes effect after a server restart; existing data is not moved.</div></div><div class="ctl" style="justify-content:flex-start"><input type="text" data-k="databaseDirectory" value="' + esc(s.databaseDirectory || '') + '" placeholder="Default" style="width:100%"></div></div>' }) +
-        card({ title: 'Maintenance', body: '<div class="actions"><button class="btn" data-act="scan">' + icon('refresh', 'sm') + 'Scan library now</button><button class="btn" data-act="maintenance">' + icon('settings', 'sm') + 'Run maintenance</button><button class="btn" data-act="vacuum">' + icon('database', 'sm') + 'Compact database</button><button class="btn" data-act="rebuild">' + icon('chart', 'sm') + 'Rebuild aggregates</button><button class="btn" id="dlDb">' + icon('download', 'sm') + 'Export database</button></div><div class="faint small" style="margin-top:10px">Maintenance applies retention and rebuilds aggregates; it also runs automatically every night.</div>' }) +
+        card({ title: 'Maintenance', body: taskList(d.tmdbApiKeySet) }) +
         card({ title: 'Clear historical data', cls: '', body: '<p class="muted small" style="margin-top:0">Permanently deletes all recorded playback sessions, activity, aggregates and snapshots. The library index is kept. This cannot be undone — export a backup first.</p><button class="btn danger" id="clearBtn">' + icon('trash', 'sm') + 'Clear all history…</button>' }) +
         '</div></div>';
 
@@ -1445,17 +1512,7 @@
           setTimeout(route, 600);
         }).catch(function (e) { stEl.textContent = ''; toast(e.message, true); });
       });
-      root.querySelectorAll('button[data-act]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          var act = b.getAttribute('data-act');
-          b.disabled = true;
-          var call = act === 'scan' ? api('scan', null, 'POST', {}) : act === 'rebuild' ? api('rebuild', null, 'POST', {}) : api('maintenance', null, 'POST', { vacuum: act === 'vacuum' });
-          call.then(function (r) {
-            toast(act === 'scan' ? 'Library scan started' : act === 'rebuild' ? 'Rebuilt ' + fmtNum(r.aggregateRows) + ' aggregate rows' : 'Maintenance complete: removed ' + fmtNum(r.sessions) + ' sessions, ' + fmtNum(r.activity) + ' activity entries past retention');
-          }).catch(function (e) { toast(e.message, true); }).then(function () { b.disabled = false; });
-        });
-      });
-      byId('dlDb').addEventListener('click', function () { download('backup'); });
+      bindTasks(alive);
       if (byId('tmdbClear')) byId('tmdbClear').addEventListener('click', function () {
         api('settings', null, 'POST', { tmdbApiKey: null }).then(function () { toast('TMDb API key removed'); route(); }).catch(function (e) { toast(e.message, true); });
       });

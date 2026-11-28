@@ -499,6 +499,23 @@ namespace MediaStats.Core.Missing
             result["lastRefreshAt"] = _lastSyncAt ?? _e.Database.Read(c => c.Scalar("SELECT MAX(fetched_at) FROM tmdb_cache") as long?);
         }
 
+        /// <summary>State of the TMDb check for the Settings → Maintenance list.</summary>
+        public Dictionary<string, object> Status()
+        {
+            var d = new Dictionary<string, object> { ["configured"] = !string.IsNullOrEmpty(_e.Settings.TmdbApiKey) };
+            lock (_gate)
+            {
+                var running = _job != null && !_job.IsCompleted;
+                d["running"] = running;
+                d["progress"] = _total > 0 ? (double?)Math.Min(1, _done / (double)_total) : running ? (double?)null : 1;
+                d["step"] = running ? (_total > 0 ? string.Format(CultureInfo.InvariantCulture, "{0:N0} of {1:N0} lookups", _done, _total) : "Working out what to check") : null;
+                d["error"] = _error;
+            }
+
+            d["finishedAt"] = _lastSyncAt ?? _e.Database.Read(c => c.Scalar("SELECT MAX(fetched_at) FROM tmdb_cache") as long?);
+            return d;
+        }
+
         /// <summary>Re-fetches everything the library uses from TMDb, ignoring cache ages.</summary>
         public bool RefreshAll()
         {

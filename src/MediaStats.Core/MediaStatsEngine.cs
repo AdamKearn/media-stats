@@ -50,6 +50,7 @@ namespace MediaStats.Core
             Stats = new Analytics.StatsService(Database, () => Settings, Clock);
             Exports = new Export.ExportService(this);
             Missing = new Missing.MissingService(this, null);
+            Tasks = new Maintenance.TaskRunner(this);
             Api = new Api.ApiRouter(this);
             Tracker.SessionClosed += _ => Stats.InvalidateCache();
             Library.LibraryChanged += () => Stats.InvalidateCache();
@@ -74,6 +75,8 @@ namespace MediaStats.Core
         public Export.ExportService Exports { get; }
 
         public Missing.MissingService Missing { get; }
+
+        public Maintenance.TaskRunner Tasks { get; }
 
         public Api.ApiRouter Api { get; }
 
@@ -114,17 +117,24 @@ namespace MediaStats.Core
         }
 
         /// <summary>Daily maintenance: retention, aggregate rebuild and database optimisation.</summary>
-        public Repositories.PurgeResult RunMaintenance(bool vacuum)
+        public Repositories.PurgeResult RunMaintenance(bool vacuum, Action<double, string> step = null)
         {
             var settings = Settings;
+            step?.Invoke(0.05, "Applying retention settings");
             var result = Database.Write(c =>
             {
                 var r = Repositories.ApplyRetention(c, settings, Clock.UtcNow);
+                step?.Invoke(vacuum ? 0.3 : 0.5, "Rebuilding long-term aggregates");
                 Repositories.RebuildAggregates(c);
                 StatsDatabase.SetMeta(c, "last_maintenance_at", Time.ToUnixSeconds(Clock.UtcNow).ToString(System.Globalization.CultureInfo.InvariantCulture));
                 return r;
             });
-            if (vacuum) Database.Vacuum();
+            if (vacuum)
+            {
+                step?.Invoke(0.6, "Compacting the database file");
+                Database.Vacuum();
+            }
+
             Stats.InvalidateCache();
             _log.Info("MediaStats: maintenance removed " + result.Sessions + " sessions, " + result.Activity + " activity rows, " + result.Snapshots + " snapshots past retention");
             return result;

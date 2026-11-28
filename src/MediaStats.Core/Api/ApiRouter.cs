@@ -41,7 +41,6 @@ namespace MediaStats.Core.Api
     public sealed class ApiRouter
     {
         private readonly MediaStatsEngine _e;
-        private int _scanRunning;
 
         public ApiRouter(MediaStatsEngine engine)
         {
@@ -107,6 +106,7 @@ namespace MediaStats.Core.Api
                 case "live": return ApiResponse.Json(stats.LiveSessions(_e.Adapter.GetLiveSessions(), _e.Tracker.ActiveSessions));
                 case "missing/tv": return ApiResponse.Json(_e.Missing.Tv(StatsQuery.Get(q, "specials") == "1"));
                 case "missing/movies": return ApiResponse.Json(_e.Missing.Movies());
+                case "tasks": return ApiResponse.Json(_e.Tasks.Snapshot());
                 case "settings": return ApiResponse.Json(SettingsPayload());
                 case "export":
                 {
@@ -144,14 +144,16 @@ namespace MediaStats.Core.Api
                     return ApiResponse.Json(SettingsPayload());
 
                 case "scan":
-                    if (Interlocked.Exchange(ref _scanRunning, 1) == 1 || _e.Library.IsScanning) return ApiResponse.Error(409, "A library scan is already running.");
-                    Task.Run(() =>
-                    {
-                        try { _e.Library.FullScan(CancellationToken.None); }
-                        catch (Exception ex) { _e.Log.Error("MediaStats: manual library scan failed", ex); }
-                        finally { Interlocked.Exchange(ref _scanRunning, 0); }
-                    });
+                    if (!_e.Tasks.Start("scan")) return ApiResponse.Error(409, "A library scan is already running.");
                     return ApiResponse.Json(new { started = true });
+
+                case "task":
+                {
+                    var name = payload.TryGetValue("name", out var n) ? n as string : null;
+                    if (name == null || !Maintenance.TaskRunner.Names.Contains(name)) throw new BadRequestException("Unknown task.");
+                    if (!_e.Tasks.Start(name)) return ApiResponse.Error(409, "That task, or another database task, is already running.");
+                    return ApiResponse.Json(_e.Tasks.Snapshot());
+                }
 
                 case "missing/refresh":
                     return ApiResponse.Json(new { started = _e.Missing.RefreshAll() });
