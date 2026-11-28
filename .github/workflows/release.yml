@@ -40,6 +40,6 @@ jobs:
 
             **Emby:** stop Emby, copy `MediaStats.Emby.dll` into Emby's `plugins` folder, start Emby, then hard-refresh the browser (Ctrl+F5).
 
-            **Jellyfin:** stop Jellyfin, copy `MediaStats.Jellyfin.dll` into a `MediaStats` folder inside Jellyfin's `plugins` folder, then start Jellyfin. If you are upgrading from 1.0.0 or earlier, delete the old `MediaStats.Core.dll` from that folder.
+            **Jellyfin:** stop Jellyfin, copy `MediaStats.Jellyfin.dll` into a `MediaStats` folder inside Jellyfin's `plugins` folder, then start Jellyfin. If an earlier ZIP build left a `MediaStats.Core.dll` in that folder, delete it.
 
             See the [README](https://github.com/${{ github.repository }}#installation) for plugin folder locations.

@@ -89,7 +89,7 @@ Download the DLL for your server from the [latest release](https://github.com/Ad
    - Docker: `/config/plugins/` (inside the container)
    - Windows: `%ProgramData%\Jellyfin\Server\plugins\`
    - macOS: `~/.local/share/jellyfin/plugins/`
-3. Copy `MediaStats.Jellyfin.dll` into that folder. (Upgrading from 1.0.0 or earlier? Delete the old `MediaStats.Core.dll` there; the core is now built into the plugin DLL.)
+3. Copy `MediaStats.Jellyfin.dll` into that folder. (If an earlier ZIP build left a `MediaStats.Core.dll` there, delete it; the core is now built into the plugin DLL.)
 4. Start Jellyfin. **MediaStats** appears in the dashboard sidebar (Dashboard → Plugins also lists it).
 
 ### Emby
