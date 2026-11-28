@@ -1,0 +1,45 @@
+# Publishes a GitHub release when a version tag is pushed:
+#   git tag v1.2.0 && git push origin v1.2.0
+# The tag (without the leading "v") becomes the plugin version.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Test and build DLLs
+        run: VERSION="${GITHUB_REF_NAME#v}" bash ./build/package.sh
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: MediaStats ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/MediaStats.Emby.dll
+            dist/MediaStats.Jellyfin.dll
+            dist/SHA256SUMS.txt
+          body: |
+            ## Install
+
+            Download only the DLL for your server.
+
+            **Emby:** stop Emby, copy `MediaStats.Emby.dll` into Emby's `plugins` folder, start Emby, then hard-refresh the browser (Ctrl+F5).
+
+            **Jellyfin:** stop Jellyfin, copy `MediaStats.Jellyfin.dll` into a `MediaStats` folder inside Jellyfin's `plugins` folder, then start Jellyfin. If you are upgrading from 1.0.0 or earlier, delete the old `MediaStats.Core.dll` from that folder.
+
+            See the [README](https://github.com/${{ github.repository }}#installation) for plugin folder locations.

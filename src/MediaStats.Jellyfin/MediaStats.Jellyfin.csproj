@@ -18,14 +18,18 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <!--
+    The shared core is compiled directly into MediaStats.Jellyfin.dll so the
+    release is a single DLL (no second assembly to copy or version-match).
+  -->
   <ItemGroup>
-    <ProjectReference Include="..\MediaStats.Core\MediaStats.Core.csproj" />
+    <Compile Include="..\MediaStats.Core\**\*.cs" Exclude="..\MediaStats.Core\obj\**;..\MediaStats.Core\bin\**" Link="Core\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Pages\*" />
     <!-- Plugin pages are resolved from the plugin assembly, so the dashboard is embedded here. -->
-    <EmbeddedResource Include="..\MediaStats.Core\Web\*" LogicalName="MediaStats.Web/%(Filename)%(Extension)" Link="Web\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\MediaStats.Core\Web\*" LogicalName="MediaStats.Web/%(Filename)%(Extension)" Link="Core\Web\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

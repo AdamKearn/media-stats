@@ -70,8 +70,8 @@ Every statistic is computed from collected data. Where history is not yet availa
 
 | Platform | Built against | Target framework | Package |
 |---|---|---|---|
-| **Jellyfin** | `Jellyfin.Controller` **12.4.0** (targetAbi `12.4.0.0`) | net10.0 | `MediaStats-Jellyfin-<version>.zip` |
-| **Emby** | `MediaBrowser.Server.Core` **4.9.1.90** | netstandard2.0 | `MediaStats-Emby-<version>.zip` |
+| **Jellyfin** | `Jellyfin.Controller` **12.4.0** (targetAbi `12.4.0.0`) | net10.0 | `MediaStats.Jellyfin.dll` |
+| **Emby** | `MediaBrowser.Server.Core` **4.9.1.90** | netstandard2.0 | `MediaStats.Emby.dll` |
 
 Both projects build against the official SDK packages. See [Testing and verification status](#testing-and-verification-status) for what has and has not been verified on a live server.
 
@@ -79,23 +79,23 @@ Both projects build against the official SDK packages. See [Testing and verifica
 
 ## Installation
 
-Download the ZIP for your server from `dist/` (or build it yourself), then install it manually.
+Download the DLL for your server from the [latest release](https://github.com/AdamKearn/media-stats/releases/latest) (or build it yourself), then install it manually. Each platform is a single DLL.
 
 ### Jellyfin
 
 1. Stop Jellyfin.
-2. Create a folder `MediaStats_1.0.0.0` inside your Jellyfin `plugins` directory:
+2. Create a folder `MediaStats` inside your Jellyfin `plugins` directory:
    - Linux (package): `/var/lib/jellyfin/plugins/`
    - Docker: `/config/plugins/` (inside the container)
    - Windows: `%ProgramData%\Jellyfin\Server\plugins\`
    - macOS: `~/.local/share/jellyfin/plugins/`
-3. Extract the ZIP contents (`MediaStats.Jellyfin.dll`, `MediaStats.Core.dll`, `meta.json`) into that folder.
+3. Copy `MediaStats.Jellyfin.dll` into that folder. (Upgrading from 1.0.0 or earlier? Delete the old `MediaStats.Core.dll` there; the core is now built into the plugin DLL.)
 4. Start Jellyfin. **MediaStats** appears in the dashboard sidebar (Dashboard → Plugins also lists it).
 
 ### Emby
 
 1. Stop Emby Server.
-2. Copy `MediaStats.Emby.dll` from the ZIP into Emby's `plugins` directory:
+2. Copy `MediaStats.Emby.dll` into Emby's `plugins` directory:
    - Linux (package): `/var/lib/emby/plugins/`
    - Docker: `/config/plugins/`
    - Windows: `%AppData%\Emby-Server\programdata\plugins\`
@@ -170,7 +170,7 @@ Requirements: **.NET 10 SDK** (builds the net10.0 Jellyfin plugin and the netsta
 ```bash
 dotnet build MediaStats.slnx -c Release
 dotnet test tests/MediaStats.Tests
-./build/package.sh            # tests, builds and writes dist/*.zip + SHA256SUMS.txt
+./build/package.sh            # tests, builds and writes dist/MediaStats.{Jellyfin,Emby}.dll + SHA256SUMS.txt
 ```
 
 Project layout:
@@ -179,12 +179,14 @@ Project layout:
 src/MediaStats.Core       shared engine (netstandard2.0): models, SQLite storage and migrations,
                           playback tracker, library collector, analytics, exports, API router;
                           Web/ holds the dashboard component (embedded into each plugin as plugin pages)
-src/MediaStats.Jellyfin   Jellyfin host (net10.0): plugin, hosted service, controller, tasks, adapter
+src/MediaStats.Jellyfin   Jellyfin host (net10.0): plugin, hosted service, controller, tasks, adapter;
+                          compiles the core sources in so Jellyfin gets a single DLL
 src/MediaStats.Emby       Emby host (netstandard2.0): plugin, entry point, service, tasks, adapter;
                           compiles the core sources in so Emby gets a single DLL
 tests/MediaStats.Tests    xUnit tests
 tools/MediaStats.DevServer  development-only server with simulated data (not shipped)
-build/package.sh          release packaging
+build/package.sh          release packaging (single DLL per platform)
+.github/workflows         CI on every push; tagged pushes (v1.2.3) publish a GitHub release
 ```
 
 **UI development:** `dotnet run --project tools/MediaStats.DevServer` simulates 90 days of playback through the real engine and emulates the server web client (a host page with a stub `ApiClient`, the real Jellyfin plugin page and the `configurationpage` endpoint) at `http://localhost:8099/web/index.html` (`?theme=light` for a light server theme, `-- --days 0` for an empty server). UI files are read from disk, so edits only need a refresh.
@@ -220,7 +222,7 @@ Please report results from real servers. These items are the first to check if s
 ## Troubleshooting
 
 - **Dashboard looks outdated or broken after an update.** Hard-refresh the browser (**Ctrl+F5**); the server web client caches plugin pages.
-- **MediaStats is not in the menu.** Check the server log for `MediaStats`. On Jellyfin, check that `meta.json` is in the plugin folder and that `targetAbi` matches your server version.
+- **MediaStats is not in the menu.** Check the server log for `MediaStats`. On Jellyfin, check the server version matches the supported version above (Jellyfin writes the plugin's `meta.json` itself on first load).
 - **"Administrator access required".** Sign in to the server as an administrator and open MediaStats from the dashboard.
 - **"MediaStats failed to load".** The plugin page could not fetch its script files through the server's `configurationpage` endpoint. Check the server log, and make sure the plugin DLL is the same version on disk as the one the server loaded (restart after updating).
 - **Emby: "No usable native SQLite library found".** MediaStats looks for `e_sqlite3` / `sqlite3` next to the Emby server binaries, in `../lib`, and on the OS library path (`libsqlite3.so.0` on Linux, `winsqlite3.dll` on Windows). On minimal Linux images, install the system SQLite package (for example `apt install libsqlite3-0`).
