@@ -60,7 +60,7 @@ void Serve(HttpListenerContext ctx)
     {
         var path = ctx.Request.Url!.AbsolutePath;
         ApiResponse r;
-        if (path.Equals("/web/index.html", StringComparison.OrdinalIgnoreCase) || path == "/") r = Shell(ctx.Request.QueryString["theme"] == "light", ctx.Request.QueryString["bg"], ctx.Request.QueryString["path"], ctx.Request.QueryString["accent"], int.TryParse(ctx.Request.QueryString["scroll"], out var sc) ? sc : 0, ctx.Request.QueryString["click"]);
+        if (path.Equals("/web/index.html", StringComparison.OrdinalIgnoreCase) || path == "/") r = Shell(ctx.Request.QueryString["theme"] == "light", ctx.Request.QueryString["bg"], ctx.Request.QueryString["path"], ctx.Request.QueryString["accent"], int.TryParse(ctx.Request.QueryString["scroll"], out var sc) ? sc : 0, ctx.Request.QueryString["click"], ctx.Request.QueryString["hostile"] == "1");
         else if (path.Equals("/web/configurationpage", StringComparison.OrdinalIgnoreCase)) r = ConfigurationPage(ctx.Request.QueryString["name"]);
         else if (path.Equals("/MediaStats/Api", StringComparison.OrdinalIgnoreCase))
         {
@@ -110,8 +110,10 @@ ApiResponse Poster(string path)
 }
 
 // Emulates a server web client page: themed background, a stub ApiClient and the plugin page markup.
-ApiResponse Shell(bool light, string? customBg, string? startPath, string? accent, int scroll = 0, string? click = null)
+ApiResponse Shell(bool light, string? customBg, string? startPath, string? accent, int scroll = 0, string? click = null, bool hostile = false)
 {
+    // ?hostile=1 adds aggressive host rules (like Emby's) to check the dashboard's CSS cannot be overridden.
+    var hostileCss = hostile ? "<style>h1,h2,h3,p,td,span,div,label,li,dt,dd,section{text-align:center} body .card h2, [data-role=page] .row, .content-primary td, .content-primary .card, .content-primary div div{text-align:center}</style>" : "";
     // ?click=<css selector> clicks an element after the dashboard has loaded (for screenshots of drawers).
     var clickScript = string.IsNullOrEmpty(click) ? "" : "<script>setTimeout(function () { var el = document.querySelector(" + System.Text.Json.JsonSerializer.Serialize(click) + "); if (el) el.click(); }, 4000);</script>";
     var scrollScript = scroll > 0 ? $"<script>setTimeout(function () {{ window.scrollTo(0, {scroll}); }}, 4000);</script>" : "";
@@ -123,7 +125,7 @@ ApiResponse Shell(bool light, string? customBg, string? startPath, string? accen
     var html = $@"<!doctype html><html><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width, initial-scale=1""><title>Media server (emulated)</title>
 <style>body{{margin:0;background:{bg};color:{fg};font-family:'Segoe UI',Roboto,sans-serif}}.srv-head{{height:56px;display:flex;align-items:center;padding:0 24px;font-size:20px;border-bottom:1px solid rgba(128,128,128,.25)}}.content-primary{{padding:16px 24px}}</style>
 <script>window.ApiClient = {{ accessToken: function () {{ return 'dev-token'; }}, getUrl: function (p, q) {{ var s = Object.keys(q || {{}}).map(function (k) {{ return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }}).join('&'); return '/' + p + (s ? '?' + s : ''); }} }};</script>
-{pathScript}{accentCss}{scrollScript}{clickScript}</head><body><div class=""srv-head skinHeader"" style=""position:sticky;top:0;background:{bg};z-index:50"">&#8592;&nbsp; Plugins</div>{File.ReadAllText(hostPage)}</body></html>";
+{pathScript}{accentCss}{scrollScript}{clickScript}{hostileCss}</head><body><div class=""srv-head skinHeader"" style=""position:sticky;top:0;background:{bg};z-index:50"">&#8592;&nbsp; Plugins</div>{File.ReadAllText(hostPage)}</body></html>";
     return new ApiResponse { Body = html, ContentType = "text/html; charset=utf-8" };
 }
 

@@ -444,3 +444,16 @@
 @keyframes ms-indet { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 @media (prefers-reduced-motion: reduce) { .ms-root .task-bar.indet > i { animation: none; width: 100%; opacity: 0.45; } }
 .ms-root .task-line svg { flex: none; margin-top: 1px; }
+
+/*
+  Text alignment lock. Emby's stylesheet centres some elements by type or by generic class names
+  (headings, table cells, rows), which leaks into the dashboard. Every element inherits its
+  alignment from the dashboard instead, and the deliberate exceptions below are repeated with a
+  higher specificity so the server's rules cannot win either.
+*/
+.ms-root.ms-root.ms-root { text-align: left; }
+.ms-root.ms-root.ms-root *:not(button):not(input):not(select):not(textarea) { text-align: inherit; }
+.ms-root.ms-root.ms-root.ms-root .card, .ms-root.ms-root.ms-root.ms-root table.data th, .ms-root.ms-root.ms-root.ms-root .kpi-link, .ms-root.ms-root.ms-root.ms-root .poster-card, .ms-root.ms-root.ms-root.ms-root .rank-item, .ms-root.ms-root.ms-root.ms-root .feed-item { text-align: left; }
+.ms-root.ms-root.ms-root.ms-root .ms-foot, .ms-root.ms-root.ms-root.ms-root .empty, .ms-root.ms-root.ms-root.ms-root .heatmap .cl { text-align: center; }
+.ms-root.ms-root.ms-root.ms-root .rank-item .rk, .ms-root.ms-root.ms-root.ms-root .rank-item .v, .ms-root.ms-root.ms-root.ms-root .rank-item .v .s, .ms-root.ms-root.ms-root.ms-root table.data th.n, .ms-root.ms-root.ms-root.ms-root table.data td.n, .ms-root.ms-root.ms-root.ms-root .hbar .v, .ms-root.ms-root.ms-root.ms-root .share-legend .row .v, .ms-root.ms-root.ms-root.ms-root .share-legend .row .p { text-align: right; }
+.ms-root.ms-root.ms-root.ms-root .field .ctl input[type="number"] { text-align: right; }

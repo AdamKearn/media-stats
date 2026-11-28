@@ -88,6 +88,7 @@ public class ApiAndExportTests
         Assert.False(File.Exists(Path.Combine(web, "index.html")));
         Assert.DoesNotContain("[d.]+", app); // colour parsing regex must keep its \d (digit) escape
         var css = File.ReadAllText(Path.Combine(web, "app.css"));
+        Assert.Contains(".ms-root.ms-root.ms-root *:not(button)", css); // host stylesheets must not re-align dashboard text
         foreach (var line in css.Split('\n').Select(l => l.Trim()).Where(l => l.EndsWith("{") && !l.StartsWith("@") && !l.StartsWith("/*")))
         {
             Assert.True(line.StartsWith(".ms-root"), "Unscoped CSS rule would leak into the server UI: " + line);
