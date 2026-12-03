@@ -237,6 +237,32 @@ public class AnalyticsTests
     }
 
     [Fact]
+    public void Top_albums_are_named_from_their_tracks()
+    {
+        using var env = new EngineEnv();
+        var from = env.Now;
+        MediaItemInfo Track(int n) => new() { Id = "d000000000000000000000000000000" + n, Type = "Audio", Name = "Track " + n, Album = "Night Drive", AlbumId = "b0000000000000000000000000000001", AlbumArtist = "Low Tide", Artists = new[] { "Low Tide" }, RuntimeTicks = 240 * TimeSpan.TicksPerSecond, LibraryId = "lib-music" };
+        env.Watch(EngineEnv.Alice, Track(1), 230, complete: true);
+        env.Clock.Advance(300);
+        env.Watch(EngineEnv.Alice, Track(2), 230, complete: true);
+
+        var album = Assert.Single(env.Engine.Stats.TopContent(env.Range(from - 10, env.Now), "albums", "plays", 10));
+        Assert.Equal("Night Drive", album["name"]);
+        Assert.Equal("Low Tide", album["artist"]);
+        Assert.Equal(2L, album["plays"]);
+    }
+
+    [Fact]
+    public void Popularity_survives_items_removed_from_the_library()
+    {
+        var (env, day1, end) = Seed();
+        using var _ = env;
+        env.Engine.Database.Write(c => c.Execute("DELETE FROM items WHERE name='Alpha'"));
+        var top = env.Engine.Stats.TopContent(env.Range(day1 - 10, end), "movies", "plays", 10);
+        Assert.Contains(top, r => (string)r["name"] == "Unknown item" && (long)r["plays"] == 3);
+    }
+
+    [Fact]
     public void User_statistics_and_leaderboards()
     {
         var (env, day1, end) = Seed();

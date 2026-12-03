@@ -427,10 +427,29 @@ namespace MediaStats.Core.Analytics
                 }
             }
 
-            if (!isNameKey) AttachItemNames(c, rows);
+            if (kind == "albums") AttachAlbumNames(c, rows);
+            else if (!isNameKey) AttachItemNames(c, rows);
 
             // Rewatch/abandoned only computed a subset: fill watch time for display.
             return rows;
+        }
+
+        /// <summary>Albums are not indexed as items themselves, so their name and artist come from their tracks.</summary>
+        private static void AttachAlbumNames(ISqlConnection c, List<Dictionary<string, object>> rows)
+        {
+            if (rows.Count == 0) return;
+            var a = new SqlArgs();
+            var ids = rows.Select(r => (string)r["id"]).Where(x => x != null).Distinct().ToList();
+            var map = new Dictionary<string, (string Album, string Artist)>();
+            c.Query("SELECT album_id, MAX(album), MAX(artist) FROM items WHERE album_id IN (" + StatsQuery.InList(a, "@i", ids) + ") GROUP BY album_id", a, r => map[r.Str(0)] = (r.Str(1), r.Str(2)));
+            foreach (var row in rows)
+            {
+                var found = row["id"] is string id && map.TryGetValue(id, out var m) ? m : default;
+                row["type"] = "MusicAlbum";
+                row["name"] = found.Album ?? "Unknown album";
+                row["album"] = found.Album;
+                row["artist"] = found.Artist;
+            }
         }
 
         private static void AttachItemNames(ISqlConnection c, List<Dictionary<string, object>> rows)
@@ -461,7 +480,8 @@ namespace MediaStats.Core.Analytics
                 }
                 else
                 {
-                    row["name"] = row["name"] ?? "Unknown item";
+                    // Played item no longer in the library (deleted since it was watched).
+                    row["name"] = row.TryGetValue("name", out var n) && n != null ? n : "Unknown item";
                 }
             }
         }

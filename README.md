@@ -6,6 +6,10 @@ MediaStats records every playback session itself (it does not rely on the server
 
 It is a single, self-contained plugin. There is no separate website, service or port: the dashboard is rendered directly inside the Emby/Jellyfin dashboard page, adopts the active server theme (background, light/dark and accent colour) and uses your existing administrator session.
 
+![MediaStats dashboard tour: Overview, Users, Library, Missing, Playback, Popularity, Activity, Export and Settings](docs/media/demo.webp)
+
+<sub>A tour of the dashboard using generated demo data (sped up). [Watch it in full quality (MP4)](docs/media/demo.mp4).</sub>
+
 ---
 
 ## Contents
